@@ -21,3 +21,33 @@ def build(source_name, prof, checks, entries, history):
             lines += ["", "**Not yet answerable (data needed)**"] + [f"- {m}" for m in h["missing"]]
     lines += ["", "---", "Numbers are computed with pandas from the uploaded data; AI is used only for wording."]
     return "\n".join(lines)
+
+
+def _md_table(df):
+    cols = [str(c) for c in df.columns]
+    rows = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    rows += ["| " + " | ".join(str(v) for v in r) + " |" for r in df.itertuples(index=False)]
+    return "\n".join(rows)
+
+
+def build_single(out):
+    """Markdown version of one generated report (summary first, then details)."""
+    q, summ, conf = out["q"], out["summary"], out["confidence"]
+    lines = [f"# {q['title']}", f"*Generated {date.today():%d %b %Y}. Data used: {', '.join(out['datasets_used'])}.*", "",
+             "## Summary", f"**{summ['headline']}**", ""]
+    if out.get("narrative"):
+        lines += [out["narrative"], ""]
+    lines += ["**Key findings**"] + [f"- {f}" for f in summ["findings"]]
+    if summ["actions"]:
+        lines += ["", "**Recommended next steps**"] + [f"- {a}" for a in summ["actions"]]
+    lines += ["", f"**Confidence: {conf['level']}**"] + [f"- {r}" for r in conf["reasons"]]
+    lines += ["", "## Detailed analysis"]
+    for r in out["results"]:
+        lines += ["", f"### {r['title']}"] + [f"- {f}" for f in r["facts"]]
+        if r.get("table") is not None:
+            lines += ["", _md_table(r["table"].head(15))]
+        lines += [f"- Note: {n}" for n in r.get("notes", [])]
+    if out["missing"]:
+        lines += ["", "**Not available with your current data**"] + [f"- {m}" for m in out["missing"]]
+    lines += ["", "---", "Numbers are computed with pandas from the uploaded data; AI is used only for wording."]
+    return "\n".join(lines)

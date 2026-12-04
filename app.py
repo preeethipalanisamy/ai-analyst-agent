@@ -1,316 +1,379 @@
-"""AI Analyst Agent - Streamlit app.  Run:  streamlit run app.py"""
-import io
+"""Business Analyst - Streamlit app.  Run:  streamlit run app.py"""
+import hashlib
+import html
 from pathlib import Path
-import pandas as pd
 import streamlit as st
 
-from analyst import analyses, catalog, llm, mapping, profiling, readiness, report, router, ui
+from analyst import datasets, engine, llm, profiling, readiness, report, ui
 
-st.set_page_config(page_title="AI Analyst", page_icon="📊", layout="wide", initial_sidebar_state="auto")
+st.set_page_config(page_title="Business Analyst", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
 ui.inject()
 
-DATA = Path(__file__).parent / "data"
-SAMPLES = {
-    "Full e-commerce demo": {"file": DATA / "sample_ecommerce_full.csv",
-                             "desc": "24 months of orders with every column. All analyses can run."},
-    "Sparse demo": {"file": DATA / "sample_ecommerce_sparse.csv",
-                    "desc": "7 weeks, no cost, channel or region. Shows how the readiness check asks for more data."},
-}
-
-cat = catalog.load()
-ENTRIES, STRATS = cat["questions"], cat["strategies"]
-BY_ID = {e["id"]: e for e in ENTRIES}
-STRAT_BY_ID = {s["id"]: s for s in STRATS}
+SC = engine.scope()
 cfg = llm.get_config()
-
-if "src" not in st.session_state:
-    st.session_state.src = None          # None | ("sample", label) | ("upload", filename, bytes)
-
-
-def choose_sample(label):
-    st.session_state.src = ("sample", label)
-
-
-def reset_source():
-    st.session_state.src = None
+S = st.session_state
+S.setdefault("files", {})        # dataset id -> (filename, bytes)
+S.setdefault("upn", {})          # dataset id -> counter used to reset an uploader
+S.setdefault("qid", None)
+S.setdefault("out", None)
+NA = "— not available —"
+LEVEL_KIND = {"High": "ready", "Medium": "data", "Low": "bad"}
 
 
 @st.cache_data(show_spinner=False)
-def read_file(name, content):
-    buf = io.BytesIO(content)
-    return pd.read_excel(buf) if name.lower().endswith(("xlsx", "xls")) else pd.read_csv(buf)
+def load_cached(name, content):
+    return datasets.load(name, content)
 
 
-@st.cache_data(show_spinner=False)
-def read_sample(path):
-    return pd.read_csv(path)
+# ------------------------------------------------------------------ callbacks
+def on_company():
+    S.goal, S.qid = None, None
+
+
+def on_goal():
+    S.qid = None
+
+
+def choose(qid):
+    S.qid = qid
+
+
+def remove_file(ds):
+    S.files.pop(ds, None)
+    S.upn[ds] = S.upn.get(ds, 0) + 1
+
+
+def load_example():
+    p = Path(__file__).parent / "data" / "sample_ecommerce_full.csv"
+    S.files["sales"] = ("example_sales.csv", p.read_bytes())
 
 
 # ------------------------------------------------------------------ sidebar
-src = st.session_state.src
 with st.sidebar:
     ui.brand()
     st.write("")
-    if src:
-        label = src[1]
-        st.caption("Dataset")
-        st.markdown(f"**{label}**")
-        st.button("Switch dataset", on_click=reset_source, width="stretch")
-        st.divider()
     st.caption("AI assistance")
-    use_ai = st.toggle("Use AI for wording and matching", value=bool(cfg), disabled=not cfg)
+    use_ai = st.toggle("Use AI to explain results", value=bool(cfg), disabled=not cfg)
     if cfg and use_ai:
-        st.markdown(ui.chip("ready", "AI on") + f" &nbsp;<span class='note'>{cfg['provider']} · {cfg['model']}</span>",
-                    unsafe_allow_html=True)
-        st.caption("Only summary numbers are sent, never raw rows.")
-    elif cfg:
-        st.markdown(ui.chip("off", "AI off"), unsafe_allow_html=True)
-        st.caption("Using built-in wording and offline question matching.")
+        st.markdown(ui.chip("ready", "AI on") + f" <span class='note'>{cfg['provider']} · {cfg['model']}</span>", unsafe_allow_html=True)
     else:
-        st.markdown(ui.chip("off", "Offline mode"), unsafe_allow_html=True)
-        st.caption("No API key found. Everything works with built-in wording. Add a free key to understand more varied questions.")
+        st.markdown(ui.chip("off", "AI off" if cfg else "Offline mode"), unsafe_allow_html=True)
+    st.caption("Numbers are always calculated with pandas. AI only wraps the result in plain language, "
+               "and only summary numbers are sent, never your raw rows.")
+
+
+# ------------------------------------------------------------------ report rendering
+def render_report(out):
+    q, summ, conf = out["q"], out["summary"], out["confidence"]
+    st.markdown(f"## {q['title']}")
+    chips = ui.chip(LEVEL_KIND[conf["level"]], f"Confidence: {conf['level']}") + " " + \
+        " ".join(ui.chip("off", u) for u in out["datasets_used"]) + (" " + ui.chip("off", out["period"]) if out["period"] else "")
+    st.markdown(f'<div class="q-meta">{chips}</div>', unsafe_allow_html=True)
+
+    ui.eyebrow("Summary for decision makers")
+    ui.headline(summ["headline"])
+    if out["ai_note"]:
+        ui.note(out["ai_note"])
+    rest = summ["findings"][1:]
+    cols = st.columns(2, gap="medium")
+    for i, f in enumerate(rest):
+        with cols[i % 2]:
+            ui.finding(f)
+    main = next((r for r in out["results"] if r["chart"] is not None), None)
+    if main:
+        with st.container(border=True):
+            st.plotly_chart(main["chart"], width="stretch", theme=None)
+    if out["narrative"]:
+        with st.container(border=True):
+            st.markdown("**In plain language**")
+            st.markdown(out["narrative"])
+    if summ["actions"]:
+        ui.eyebrow("Recommended next steps")
+        for a in summ["actions"]:
+            st.markdown("- " + a)
+    ui.eyebrow("How much to trust this")
+    st.markdown(ui.chip(LEVEL_KIND[conf["level"]], f"{conf['level']} confidence"), unsafe_allow_html=True)
+    for r in conf["reasons"]:
+        st.markdown("- " + r)
+
     st.divider()
-    st.caption("Numbers are always computed with pandas. The AI only helps match your question and explain results.")
+    ui.eyebrow("Detailed analysis for analysts")
+    for r in out["results"]:
+        with st.container(border=True):
+            st.markdown(f"#### {r['title']}")
+            if r["chart"] is not None and r is not main:
+                st.plotly_chart(r["chart"], width="stretch", theme=None)
+            if r["table"] is not None:
+                st.dataframe(r["table"], width="stretch", hide_index=True)
+            for title, t in r.get("extra_tables", []):
+                st.markdown(f"**{title}**")
+                st.dataframe(t, width="stretch", hide_index=True)
+            if r["facts"]:
+                st.markdown("**Key numbers**")
+                for f in r["facts"]:
+                    st.markdown("- " + f)
+            if r.get("notes"):
+                st.markdown("**Assumptions**")
+                for n in r["notes"]:
+                    st.markdown("- " + n)
+    if out["missing"]:
+        st.warning("**Not available with your current data**\n\n" + "\n".join(f"- {m}" for m in out["missing"]))
+    st.download_button("Download report (Markdown)", report.build_single(out), file_name="business_report.md",
+                       mime="text/markdown", type="primary")
 
 
-# ------------------------------------------------------------------ landing
-def landing():
-    ui.hero()
-    st.markdown("### Start with your data")
-    cols = st.columns(3, gap="medium")
-    for col, (label, info) in zip(cols[:2], SAMPLES.items()):
-        with col.container(border=True):
-            st.markdown(f"**{label}**")
-            st.caption(info["desc"])
-            st.button("Use this demo", key="pick_" + label, on_click=choose_sample, args=(label,), width="stretch")
-    with cols[2].container(border=True):
-        st.markdown("**Your own file**")
-        st.caption("CSV or Excel, one row per order line. Up to 50 MB.")
-        up = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx", "xls"], label_visibility="collapsed")
-        if up is not None:
-            st.session_state.src = ("upload", up.name, up.getvalue())
-            st.rerun()
-    st.caption("Demo data is synthetic. Uploaded files stay in this session and are not stored.")
-
-
-raw, source_name = None, ""
-if src is not None:
-    try:
-        if src[0] == "sample":
-            raw, source_name = read_sample(SAMPLES[src[1]]["file"]), src[1]
-        else:
-            raw, source_name = read_file(src[1], src[2]), src[1]
-    except Exception as e:
-        st.session_state.src = None
-        st.error(f"Could not read this file: {e}. Check that it is a valid CSV or Excel file and try again.")
-        src = None
-
-if raw is None:
-    landing()
-    st.stop()
-
-if st.session_state.get("source_key") != (src[0], source_name):      # new dataset: reset session
-    st.session_state.update(source_key=(src[0], source_name), history=[], last=None, q="")
-
-# ------------------------------------------------------------------ prepare data
-guess = mapping.guess_mapping(raw)
-user_map = {}
-for role in mapping.ROLES:                       # defaults first so the top bar can use real numbers
-    key = f"map_{role}_{source_name}"
-    chosen = st.session_state.get(key)
-    if chosen is None:
-        user_map[role] = guess[role] if guess[role] in raw.columns else None
-    else:
-        user_map[role] = None if chosen == "— not available —" else chosen
-
-std = mapping.standardize(raw, user_map)
-prof = profiling.profile(raw, std)
-checks = readiness.evaluate_all(ENTRIES, std)
-n_ready = sum(c["status"] == "ready" for c in checks.values())
-span_text = ""
-if prof["span"]:
-    span_text = f"{prof['span'][0]:%d %b %Y} to {prof['span'][1]:%d %b %Y}"
-ui.topbar(source_name, prof["rows"], span_text)
-
-tab_ask, tab_health, tab_ready, tab_lib, tab_report = st.tabs(
-    ["Ask the analyst", "Data check", "What can I ask?", "Question library", "Report"])
-
-
-# ------------------------------------------------------------------ answering
-def show(res):
-    st.markdown(f"#### {res['title']}")
-    if res["chart"] is not None:
-        st.plotly_chart(res["chart"], width="stretch", theme=None)
-    if res["table"] is not None:
-        st.dataframe(res["table"], width="stretch", hide_index=True)
-
-
-def offline_text(results, strategy):
-    lines = ["**What the data shows**"] + [f"- {f}" for r in results for f in r["facts"][:3]]
-    if strategy:
-        lines += ["", "**Suggested actions (general playbook, check against the numbers above)**"] + [f"- {p}" for p in strategy["playbook"]]
-    return "\n".join(lines)
-
-
-def answer(question):
+def generate(q, data, goal_id, key):
+    results, missing = engine.run(q, data)
+    narrative, ai_note = None, None
     ai = cfg if (cfg and use_ai) else None
-    rt = router.route(question, cat, ai)
-    out = {"q": question, "route": rt, "results": [], "missing": [], "text": "", "facts": [], "note": rt.get("note")}
-    if rt["kind"] == "readiness":
-        out["text"] = "Here is what your data can and cannot answer today. Open the **What can I ask?** tab for the full plan."
-        return out
-    if rt["kind"] == "none":
-        out["suggestions"] = [BY_ID[i]["examples"][0] if i in BY_ID else STRAT_BY_ID[i]["examples"][0] for i in rt["ids"]]
-        out["text"] = ("I couldn't match that to something I can analyse reliably, and I never guess. "
-                       + ("Did you mean one of these? Click to run it. " if out["suggestions"] else "")
-                       + "You can also rephrase, or browse the **Question library** tab. "
-                       + ("" if (cfg and use_ai) else "(Connecting a free AI key lets me understand much more varied wording.)"))
-        return out
-    strategy = STRAT_BY_ID[rt["ids"][0]] if rt["kind"] == "strategy" else None
-    ids = strategy["uses"] if strategy else rt["ids"]
-    for i in ids:
-        e, c = BY_ID[i], checks[i]
-        if c["status"] == "ready":
-            out["results"].append(analyses.run(e["fn"], std))
-        else:
-            out["missing"].append(f"{e['title']}: {c['message']}")
-    out["facts"] = [f for r in out["results"] for f in r["facts"]]
-    if not out["results"]:
-        out["text"] = "Your data can't answer this yet. Here is what's needed:"
-        return out
-    out["text"] = None
     if ai:
         try:
-            out["text"] = llm.narrate(ai, question, out["results"], strategy["goal"] if strategy else None,
-                                      "; ".join(out["missing"]) or None)
+            narrative = llm.narrate(ai, q["example"], results, q["strategy"]["goal"] if q["kind"] == "strategy" else None,
+                                    "; ".join(missing) or None)
         except llm.LLMError as e:
-            out["note"] = f"AI wording unavailable ({e}); showing built-in summary."
-    out["text"] = out["text"] or offline_text(out["results"], strategy)
-    return out
+            ai_note = f"AI wording unavailable ({e}). Showing the calculated results only."
+    period = ""
+    if "sales" in q["needs"] and data["sales"]["prof"]["span"]:
+        a, b = data["sales"]["prof"]["span"]
+        period = f"{a:%b %Y} to {b:%b %Y}"
+    return {"key": key, "q": q, "results": results, "missing": missing, "narrative": narrative, "ai_note": ai_note,
+            "summary": engine.summarize(q, results),
+            "confidence": engine.confidence(q, data, [x["id"] for x in SC["goals"][goal_id]["datasets"]]),
+            "datasets_used": [datasets.label(d) for d in q["needs"] if d in data], "period": period}
 
 
-def set_q(t):
-    st.session_state.q, st.session_state.run = t, True
-
-
-with tab_ask:
-    st.subheader("Ask a question")
-    ready_examples = [e["examples"][0] for e in ENTRIES if checks[e["id"]]["status"] == "ready" and e["id"] != "data_health"][:30]
-    pick = [ready_examples[i] for i in (0, 4, 8, 12) if i < len(ready_examples)]
-    pick += [s["examples"][0] for s in STRATS[:2]]
-
-    st.caption("Start from an example")
-    grid = st.columns(2, gap="small")
-    for n, t in enumerate(pick):
-        grid[n % 2].button(t, key="ex_" + t, on_click=set_q, args=(t,), width="stretch")
-
-    st.text_input("Or type your own question", key="q", placeholder="e.g. Which products are losing money?  /  Help me plan marketing")
-    go = st.button("Analyze", type="primary")
-    if (go or st.session_state.pop("run", False)) and st.session_state.q.strip():
-        with st.spinner("Analysing your data..."):
-            res = answer(st.session_state.q.strip())
-        st.session_state.last = res
-        st.session_state.history.append({"q": res["q"], "answer": res["text"] or "", "facts": res["facts"],
-                                         "missing": res["missing"]})
-    last = st.session_state.last
-    if last:
-        st.write("")
+def quality_tab(goal_id, qs, checks, data):
+    gd = SC["goals"][goal_id]["datasets"]
+    ui.eyebrow("Your files")
+    if not data:
+        st.info("Upload a file in step 2 to see its quality check.")
+    for ds, d in data.items():
+        p = d["prof"]
+        word, kind = engine.verdict(p["score"])
         with st.container(border=True):
-            ui.question_header(last["q"])
-            if last["note"]:
-                ui.note(last["note"])
-            st.markdown(last["text"])
-            for t in last.get("suggestions", []):
-                st.button(t, key="sg_" + t, on_click=set_q, args=(t,))
-        for r in last["results"]:
+            a, b = st.columns([3, 1])
+            a.markdown(f"**{datasets.label(ds)}** · {d['name']} · {p['rows']:,} rows")
+            b.markdown(ui.chip(kind, f"{word} · {p['score']}/100"), unsafe_allow_html=True)
+            if p["span"]:
+                ui.note(f"Period covered: {p['span'][0]:%d %b %Y} to {p['span'][1]:%d %b %Y} ({readiness.fmt_days(readiness.span_days(d['std']))})")
+            for i in p["issues"] or ["No major issues found."]:
+                st.markdown("- " + i)
+            with st.expander("Missing values by column"):
+                st.dataframe(p["missing_table"], width="stretch", hide_index=True)
+
+    absent = [x for x in gd if x["id"] not in data]
+    if absent:
+        ui.eyebrow("Data you could still add")
+        for x in absent:
+            D = datasets.DATASETS[x["id"]]
+            unlocks = [q["title"] for q in qs if x["id"] in q["needs"]]
             with st.container(border=True):
-                show(r)
-        if last["missing"]:
-            st.warning("**Not available with your current data**\n\n" + "\n".join(f"- {m}" for m in last["missing"]))
-        with st.expander("How I got this answer"):
-            rt = last["route"]
-            st.write(f"Matched as **{rt['kind']}** → `{', '.join(rt['ids']) or 'none'}` using **{rt['method']}** matching.")
-            st.write("Every number above is calculated with pandas on your data. Key figures used:")
-            for f in last["facts"]:
-                st.write("• " + f)
-    earlier = st.session_state.history[:-1]
-    if earlier:
-        with st.expander(f"Earlier in this session ({len(earlier)})"):
-            for h in reversed(earlier):
-                st.markdown(f"**{h['q']}**")
-                st.markdown(h["answer"])
-                st.divider()
+                st.markdown(f"**{D['label']}**")
+                st.caption(x["why"])
+                if unlocks:
+                    st.markdown("Unlocks: " + "; ".join(unlocks))
+                st.markdown("**How to start collecting**")
+                for h in D["how"]:
+                    st.markdown("- " + h)
+                st.markdown(f"**How much history:** {D['history']}")
+                st.download_button("Download blank template (CSV)", datasets.template_bytes(x["id"]),
+                                   file_name=f"{x['id']}_template.csv", mime="text/csv", key=f"dq_tpl_{x['id']}")
 
-with tab_health:
-    st.subheader("Column mapping")
-    st.caption("The app guessed what each column means. Fix anything wrong; this is the only setup step.")
-    opts = ["— not available —"] + list(raw.columns)
-    cols = st.columns(5)
-    for i, (role, label) in enumerate(mapping.ROLES.items()):
-        default = guess[role] if guess[role] in raw.columns else None
-        cols[i % 5].selectbox(label + (" *" if role in mapping.REQUIRED else ""), opts,
-                              index=opts.index(default) if default else 0, key=f"map_{role}_{source_name}")
-    if not all(user_map.get(r) for r in mapping.REQUIRED):
-        st.warning("Please map at least the **date** and **revenue** columns to unlock most analyses.")
-    st.write("")
-    a, b, c, d = st.columns(4)
-    a.metric("Rows", f"{prof['rows']:,}")
-    b.metric("Columns", prof["cols"])
-    c.metric("Data quality", f"{prof['score']}/100")
-    d.metric("Questions answerable", f"{n_ready} of {len(ENTRIES)}")
-    if prof["span"]:
-        st.caption(f"Period covered: {prof['span'][0]:%d %b %Y} to {prof['span'][1]:%d %b %Y} ({readiness.fmt_days(readiness.span_days(std))})")
-    st.subheader("Issues found")
-    for i in prof["issues"] or ["No major issues found."]:
-        st.write("• " + i)
-    with st.expander("Missing values by column"):
-        st.dataframe(prof["missing_table"], width="stretch", hide_index=True)
-    with st.expander("Preview of your data"):
-        st.dataframe(raw.head(50), width="stretch")
-
-with tab_ready:
-    st.subheader("What your data can answer today")
-    counts = {k: sum(c["status"] == k for c in checks.values()) for k in ui.STATUS}
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Ready", counts["ready"])
-    m2.metric("Needs data", counts["needs_data"])
-    m3.metric("Needs more history", counts["needs_history"])
-    st.progress(n_ready / len(ENTRIES), text=f"{n_ready} of {len(ENTRIES)} question types are ready")
-    plan = readiness.collection_plan(ENTRIES, checks)
-    if plan:
-        st.markdown("### Data collection plan")
-        st.caption("Biggest unlocks first.")
+    stuck = [(q, checks[q["id"]]) for q in qs if checks[q["id"]]["status"] in ("needs_data", "needs_history")]
+    entries = [q["entry"] for q in qs if q["kind"] == "sales"]
+    plan = readiness.collection_plan(entries, {e["id"]: checks[e["id"]] for e in entries}) if "sales" in data and entries else []
+    if stuck or plan:
+        ui.eyebrow("What is holding back other questions")
         for p in plan:
-            with st.expander(f"Add {p['name']} to unlock {p['unlocks']} more question(s)"):
-                st.write(f"**How to collect:** {p['how']}")
-                st.write("**Unlocks:** " + "; ".join(p["questions"]))
-    waiting = [(e, checks[e["id"]]) for e in ENTRIES if checks[e["id"]]["status"] == "needs_history"]
-    if waiting:
-        st.markdown("### Waiting for more history")
-        for e, c in sorted(waiting, key=lambda x: x[1]["return_days"]):
-            st.write(f"• **{e['title']}**: {c['message']}")
-    rows = [{"Category": e["category"], "Question type": e["title"], "Status": ui.STATUS[checks[e["id"]]["status"]][1],
-             "Details": "" if checks[e["id"]]["status"] == "ready" else checks[e["id"]]["message"]} for e in ENTRIES]
-    st.markdown("### Full status")
-    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+            with st.expander(f"Add {p['name'].lower()} to unlock {p['unlocks']} more question(s)"):
+                st.markdown(f"**How to collect:** {p['how']}")
+                st.markdown("**Unlocks:** " + "; ".join(p["questions"]))
+        for q, c in stuck:
+            if q["kind"] != "sales":
+                st.markdown(f"- **{q['title']}**: {c['message']}")
+        waiting = [(q, c) for q, c in stuck if c["status"] == "needs_history" and q["kind"] == "sales"]
+        for q, c in sorted(waiting, key=lambda x: x[1]["return_days"]):
+            st.markdown(f"- **{q['title']}**: {c['message']}")
 
-with tab_lib:
-    st.subheader("Everything this analyst can answer")
-    st.caption("The question catalog is the project's planned scope: each entry defines the data it needs and the analysis it runs.")
-    for category in cat["categories"]:
-        with st.expander(category):
-            for e in [x for x in ENTRIES if x["category"] == category]:
-                st.markdown(f"**{e['title']}**  \n*Examples:* " + " · ".join(f"“{x}”" for x in e["examples"])
-                            + f"  \n*Needs:* {', '.join(e['requires']) or 'nothing'}"
-                            + (f" · {readiness.fmt_days(e['min_days'])} of history" if e["min_days"] else ""))
-    with st.expander("Decision questions (strategy mode)"):
-        for s in STRATS:
-            st.markdown(f"**{s['title']}**  \n*Examples:* " + " · ".join(f"“{x}”" for x in s["examples"])
-                        + "  \n*Combines:* " + ", ".join(BY_ID[u]["title"] for u in s["uses"]))
+    ui.eyebrow("Good record-keeping habits for this goal")
+    seen = []
+    for x in gd:
+        for h in datasets.DATASETS[x["id"]]["maintain"]:
+            if h not in seen:
+                seen.append(h)
+    for h in seen:
+        st.markdown("- " + h)
 
-with tab_report:
-    st.subheader("Download your session report")
-    md = report.build(source_name, prof, checks, ENTRIES, st.session_state.history)
-    st.download_button("Download report (Markdown)", md, file_name="analyst_report.md", mime="text/markdown", type="primary")
-    with st.expander("Preview report"):
-        st.markdown(md)
+
+# ------------------------------------------------------------------ analyze tab
+def analyze():
+    ui.step(1, "Tell us about your business", "Pick your business type and the decision you want help with.")
+    c1, c2 = st.columns(2, gap="medium")
+    company = c1.selectbox("Business type", list(SC["companies"]), index=None, key="company", on_change=on_company,
+                           format_func=lambda k: SC["companies"][k]["label"], placeholder="Choose your business type")
+    goal_opts = SC["companies"][company]["goals"] if company else []
+    goal = c2.selectbox("What do you want to improve?", goal_opts, index=None, key="goal", on_change=on_goal,
+                        format_func=lambda g: SC["goals"][g]["label"], disabled=not company,
+                        placeholder="Choose a goal" if company else "Choose a business type first")
+    if company:
+        ui.note(SC["companies"][company]["blurb"])
+    if not (company and goal):
+        ui.callout("<b>What happens next.</b> You will see which files are needed, upload them, choose a question, "
+                   "and get a report with a plain-language summary on top and the detailed numbers below.")
+        return
+    g, co = SC["goals"][goal], SC["companies"][company]
+
+    # ---- step 2: data
+    ui.step(2, "Add your data", f"{g['blurb']}. Upload at least one file. More files make the analysis deeper. "
+                                f"Tip: {co['record_hint'].lower()}.")
+    gd = g["datasets"]
+    cols = st.columns(2, gap="medium")
+    for i, item in enumerate(gd):
+        ds, D = item["id"], datasets.DATASETS[item["id"]]
+        with cols[i % 2].container(border=True):
+            tag = ui.chip("ready", "Core") if item["role"] == "core" else ui.chip("history", "Adds depth")
+            st.markdown(f"**{D['label']}** &nbsp;{tag}", unsafe_allow_html=True)
+            st.caption(item["why"])
+            need = ", ".join(D["roles"][r].split(" (")[0].lower() for r in D["required"])
+            more = [D["roles"][r].split(" (")[0].lower() for r in D["roles"] if r not in D["required"]]
+            ui.note(f"Must include: {need}." + (f" Helpful extras: {', '.join(more[:6])}." if more else ""))
+            up = st.file_uploader(f"Upload {D['label']}", type=["csv", "xlsx", "xls"], key=f"up_{ds}_{S.upn.get(ds, 0)}",
+                                  label_visibility="collapsed")
+            if up is not None:
+                S.files[ds] = (up.name, up.getvalue())
+            elif ds in S.files:
+                st.markdown(f"Using **{S.files[ds][0]}**")
+                st.button("Remove file", key=f"rm_{ds}", on_click=remove_file, args=(ds,))
+            st.download_button("Blank template (CSV)", datasets.template_bytes(ds), file_name=f"{ds}_template.csv",
+                               mime="text/csv", key=f"tpl_{ds}")
+
+    # ---- read files and map columns
+    data = {}
+    for item in gd:
+        ds = item["id"]
+        if ds not in S.files:
+            continue
+        name, content = S.files[ds]
+        try:
+            raw = load_cached(name, content)
+        except Exception as e:
+            st.error(f"Could not read your {datasets.label(ds).lower()} file ({name}): {e}. Please check it is a valid CSV or Excel file.")
+            continue
+        guess = datasets.guess(ds, raw)
+        m = {}
+        for role in datasets.DATASETS[ds]["roles"]:
+            v = S.get(f"map_{ds}_{role}_{name}")
+            m[role] = guess[role] if v is None else (None if v == NA else v)
+        std = datasets.standardize(ds, raw, m)
+        data[ds] = {"name": name, "raw": raw, "map": m, "std": std, "prof": profiling.profile(raw, std)}
+
+    if data:
+        n_idx, n_label = engine.depth(len(data), len(gd))
+        ui.meter(n_idx, n_label)
+        if len(data) < len(gd):
+            ui.note(f"{len(gd) - len(data)} more file(s) would give a fuller picture.")
+        problems = [ds for ds, d in data.items() if any(not d["map"].get(r) for r in datasets.DATASETS[ds]["required"])]
+        with st.expander("Check how your columns were read", expanded=bool(problems)):
+            for ds, d in data.items():
+                D = datasets.DATASETS[ds]
+                st.markdown(f"**{D['label']}** · {d['name']} · {len(d['raw']):,} rows")
+                opts = [NA] + list(d["raw"].columns)
+                mc = st.columns(4)
+                for i, (role, lab) in enumerate(D["roles"].items()):
+                    cur = d["map"].get(role)
+                    mc[i % 4].selectbox(lab + (" *" if role in D["required"] else ""), opts,
+                                        index=opts.index(cur) if cur in opts else 0, key=f"map_{ds}_{role}_{d['name']}")
+            st.caption("Fields marked * are required. Fix any column we guessed wrong.")
+    else:
+        ui.note("Upload at least one file above to continue.")
+
+    # ---- step 3: question
+    ui.step(3, "Choose a question", "Each question shows whether your data is ready for it.")
+    qs = engine.question_list(goal)
+    checks = {q["id"]: (engine.check(q, data) if data else {"status": "locked", "message": "Add data to unlock.", "missing": []}) for q in qs}
+    grid = st.columns(2, gap="medium")
+    for i, q in enumerate(qs):
+        c = checks[q["id"]]
+        with grid[i % 2].container(border=True):
+            st.markdown(f"**{q['title']}**")
+            st.caption(q["example"])
+            label = None
+            if c["status"] == "needs_file":
+                label = "Needs " + " + ".join(datasets.label(d).lower() for d in c["missing_files"])
+            st.markdown(ui.status_chip(c["status"], label), unsafe_allow_html=True)
+            sel = S.qid == q["id"]
+            st.button("Selected" if sel else "Choose this question", key="q_" + q["id"], type="primary" if sel else "secondary",
+                      disabled=not data, on_click=choose, args=(q["id"],), width="stretch")
+
+    if not data:
+        return
+
+    # ---- step 4: results
+    ui.step(4, "Your results", "")
+    qsel = next((q for q in qs if q["id"] == S.qid), None)
+    t_rep, t_dq = st.tabs(["Analysis report", "Data quality and collection plan"])
+    with t_rep:
+        if qsel is None:
+            st.info("Choose a question in step 3 to see its report.")
+        else:
+            c = checks[qsel["id"]]
+            if c["status"] != "ready":
+                ui.callout(f"<b>This question cannot run yet.</b><br>{html.escape(c['message'])}<br>"
+                           "<span class='note'>The Data quality and collection plan tab explains what to add and how.</span>")
+            else:
+                sig = repr((company, goal, qsel["id"], [(d, v["name"], len(S.files[d][1])) for d, v in data.items()],
+                            {d: v["map"] for d, v in data.items()}, bool(cfg and use_ai)))
+                key = hashlib.md5(sig.encode()).hexdigest()
+                if st.button("Generate report", type="primary"):
+                    with st.spinner("Analysing your data..."):
+                        S.out = generate(qsel, data, goal, key)
+                if S.out and S.out["key"] == key:
+                    render_report(S.out)
+                else:
+                    ui.note("Press Generate report to run this analysis.")
+    with t_dq:
+        quality_tab(goal, qs, checks, data)
+
+
+# ------------------------------------------------------------------ how it works
+def how_it_works():
+    st.markdown("## How this works")
+    st.markdown(
+        "**1. Choose.** Pick your business type and what you want to improve.  \n"
+        "**2. Upload.** Add the files we ask for, in CSV or Excel. If your records are on paper, copy them into the blank template first.  \n"
+        "**3. Ask.** Choose a question. Each one tells you if your data is ready for it.  \n"
+        "**4. Read.** The report opens with a short summary for decision makers, then the detailed numbers for analysts.")
+    c1, c2 = st.columns(2, gap="medium")
+    with c1.container(border=True):
+        st.markdown("**What is calculated, and what is AI**")
+        st.markdown("- Every number is calculated by code (pandas) from your files.\n"
+                    "- AI, if switched on, only turns those numbers into plain language.\n"
+                    "- Only summary figures are sent to AI, never your raw rows.\n"
+                    "- Without an AI key the app still works with built-in wording.")
+    with c2.container(border=True):
+        st.markdown("**How to read the confidence label**")
+        st.markdown("- **High:** clean data with enough rows and history.\n"
+                    "- **Medium:** usable, but with a caution (quality, size or history).\n"
+                    "- **Low:** treat as a rough guide and improve the data first.")
+    st.markdown("### What it covers today")
+    st.markdown("**Businesses:** " + ", ".join(c["label"] for c in SC["companies"].values()) + ".  \n"
+                "**Goals:** " + ", ".join(g["label"] for g in SC["goals"].values()) + ".  \n"
+                "**Files:** sales records, expenses, invoices and payments, and current stock.")
+    st.markdown("### Limits to know")
+    st.markdown("- Files must be tables (one header row). Photos of ledgers and scanned bills are not supported yet.\n"
+                "- Forecasts are simple trend-and-season estimates, shown as guides, not promises.\n"
+                "- Judgements compare your data with its own history. No industry benchmarks are assumed.")
+    with st.container(border=True):
+        st.markdown("**Try it without your own data**")
+        st.caption("Loads a sample e-commerce sales file. Then open the Analyze tab and choose Online store, then Grow sales.")
+        st.button("Load example sales data", on_click=load_example)
+        if "sales" in S.files and S.files["sales"][0] == "example_sales.csv":
+            st.success("Example data loaded. Go to the Analyze tab.")
+
+
+ui.banner()
+tab_a, tab_h = st.tabs(["Analyze", "How it works"])
+with tab_a:
+    analyze()
+with tab_h:
+    how_it_works()

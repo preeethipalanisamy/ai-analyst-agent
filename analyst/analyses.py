@@ -23,8 +23,8 @@ def _res(title, table=None, chart=None, facts=None):
         chart.update_layout(template=TPL, margin=dict(l=10, r=10, t=48, b=10), title=dict(text=title, font=dict(size=15)),
                             font=dict(family=FONT, color="#17211B"), paper_bgcolor="rgba(0,0,0,0)",
                             plot_bgcolor="rgba(0,0,0,0)", legend=dict(orientation="h", y=-0.2))
-        chart.update_xaxes(gridcolor="#E6EAE3", linecolor="#DCE1D8")
-        chart.update_yaxes(gridcolor="#E6EAE3", linecolor="#DCE1D8")
+        chart.update_xaxes(gridcolor="#DDD3BC", linecolor="#CFC4A9")
+        chart.update_yaxes(gridcolor="#DDD3BC", linecolor="#CFC4A9")
     return {"title": title, "table": table, "chart": chart, "facts": facts or []}
 
 

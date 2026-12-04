@@ -1,8 +1,24 @@
-# 📊 AI Analyst Agent
+# 📊 Business Analyst
 
-An assistant that lets a company **upload its data, ask business questions in plain English, and find out what data it is still missing**. If the data isn't enough for a question, it says what to collect, how to collect it, and roughly when to come back.
+A guided analyst for small and mid-size businesses. The user **chooses a business type and a goal, uploads the files we ask for, picks a question, and gets a two-layer report**: a plain-language summary for decision makers on top, detailed numbers below for analysts. A second section checks **data quality** and explains **what to collect and maintain** to get better answers.
 
 > Institute project built with AI assistance. All demo data is **synthetic**.
+
+## The flow (version 2)
+
+1. **Business type + goal** (dropdowns): 6 business types, 6 goals. See `analyst/scope.yaml`.
+2. **Add data**: each goal lists the files it needs (sales, expenses, invoices, stock). Upload at least one; more files give a deeper analysis. Blank templates can be downloaded for businesses that keep paper records.
+3. **Choose a question**: each card shows if the data is ready.
+4. **Results**: *Analysis report* (summary, findings, next steps, confidence, then detail) and *Data quality and collection plan*.
+5. A separate **How it works** tab explains the app and loads example data.
+
+To add a business type, goal or question, edit `analyst/scope.yaml`. A brand-new analysis also needs one function in `analyst/analyses.py` (sales only) or `analyst/extra.py` (multi-file).
+
+New modules: `engine.py` (readiness, running, confidence), `datasets.py` (file types, column guessing, templates), `extra.py` (expenses, profit, receivables, stock analyses), `scope.yaml`.
+
+---
+
+# Original design notes (still true)
 
 ## Why it's built this way
 
