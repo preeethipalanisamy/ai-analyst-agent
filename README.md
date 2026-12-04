@@ -6,7 +6,7 @@ A guided analyst for small and mid-size businesses. The user **chooses a busines
 
 ## The flow (version 2)
 
-1. **Business type + goal** (dropdowns): 6 business types, 6 goals. See `analyst/scope.yaml`.
+1. **Business type + goal** (dropdowns): 12 business types, 10 goals. See `analyst/scope.yaml`.
 2. **Add data**: each goal lists the files it needs (sales, expenses, invoices, stock). Upload at least one; more files give a deeper analysis. Blank templates can be downloaded for businesses that keep paper records.
 3. **Choose a question**: each card shows if the data is ready.
 4. **Results**: *Analysis report* (summary, findings, next steps, confidence, then detail) and *Data quality and collection plan*.
@@ -14,7 +14,11 @@ A guided analyst for small and mid-size businesses. The user **chooses a busines
 
 To add a business type, goal or question, edit `analyst/scope.yaml`. A brand-new analysis also needs one function in `analyst/analyses.py` (sales only) or `analyst/extra.py` (multi-file).
 
-New modules: `engine.py` (readiness, running, confidence), `datasets.py` (file types, column guessing, templates), `extra.py` (expenses, profit, receivables, stock analyses), `scope.yaml`.
+Release 2 added: 6 more business types, 4 more goals (costs, team, capacity, planning), 3 more file types (budget, staff hours, bookings/capacity) and 6 new analyses (vendor spend, budget vs actual, team productivity, capacity use, break-even, 3-month scenarios). New analyses are marked **Beta** in the app until tested on real business data.
+
+Release 3 added: **PDF export** of every report (`analyst/pdf.py`, charts redrawn with matplotlib) and **paper-record intake** (`analyst/intake.py`): photograph a ledger or bill and let AI read it into an editable table, or type rows into a grid. Everything read from a photo must be reviewed and confirmed before use. Photos are sent to the AI provider (Gemini, or Groq's vision model, set with `GROQ_VISION_MODEL` if you need to change it). Model names change over time, so update them in Secrets if a provider retires one.
+
+Modules: `engine.py` (readiness, running, confidence), `datasets.py` (file types, column guessing, templates), `extra.py` (expenses, profit, receivables, stock analyses), `scope.yaml`.
 
 ---
 

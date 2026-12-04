@@ -55,6 +55,32 @@ def complete(cfg, system, prompt, temperature=0.2, timeout=40):
         raise LLMError(str(e)[:200]) from e
 
 
+def read_image(cfg, system, prompt, jpeg_bytes, timeout=90):
+    """Ask the AI to read an image (used only for photos of paper records the user chose to upload)."""
+    import base64
+    b64 = base64.b64encode(jpeg_bytes).decode()
+    try:
+        if cfg["provider"] == "gemini":
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent"
+            r = requests.post(url, headers={"x-goog-api-key": cfg["key"]}, timeout=timeout, json={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]}],
+                "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}})
+            r.raise_for_status()
+            return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        model = _secret("GROQ_VISION_MODEL") or "meta-llama/llama-4-scout-17b-16e-instruct"
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions", timeout=timeout,
+                          headers={"Authorization": f"Bearer {cfg['key']}"},
+                          json={"model": model, "temperature": 0, "messages": [
+                              {"role": "system", "content": system},
+                              {"role": "user", "content": [{"type": "text", "text": prompt},
+                                                           {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64}}]}]})
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+    except Exception as e:
+        raise LLMError(str(e)[:200]) from e
+
+
 def parse_json(text):
     m = re.search(r"\{.*\}", text, re.S)
     if not m:

@@ -10,8 +10,10 @@ import pandas as pd
 from . import mapping
 
 _NUM = {"expenses": ["amount"], "invoices": ["amount", "paid_amount"],
-        "inventory": ["on_hand", "unit_cost", "reorder_level"]}
-_DATE = {"expenses": ["date"], "invoices": ["date", "due_date"], "inventory": []}
+        "inventory": ["on_hand", "unit_cost", "reorder_level"], "budget": ["budget"],
+        "staff": ["hours", "output"], "capacity": ["booked", "capacity"]}
+_DATE = {"expenses": ["date"], "invoices": ["date", "due_date"], "inventory": [], "budget": ["date"],
+         "staff": ["date"], "capacity": ["date"]}
 
 DATASETS = {
     "sales": {
@@ -99,6 +101,65 @@ DATASETS = {
             {"product": "Tea 250g", "on_hand": 40, "unit_cost": 110, "reorder_level": 20},
             {"product": "Biscuits", "on_hand": 120, "unit_cost": 19, "reorder_level": 50},
             {"product": "Coffee 200g", "on_hand": 6, "unit_cost": 170, "reorder_level": 15}],
+    },
+    "budget": {
+        "label": "Budget",
+        "roles": {"category": "Expense type (same names as in your expenses)", "budget": "Budgeted amount (per month)",
+                  "date": "Month (optional)"},
+        "required": ["category", "budget"],
+        "syn": {"category": ["category", "expense_category", "head", "expense_head", "type", "account", "ledger", "item"],
+                "budget": ["budget", "budget_amount", "planned", "planned_amount", "target", "allocated", "limit"],
+                "date": ["month", "date", "period", "budget_month"]},
+        "history": "One planned amount per expense type, per month if it changes.",
+        "how": ["List each expense type and how much you plan to spend on it each month.",
+                "Use exactly the same expense type names you use when recording expenses.",
+                "Review the plan every quarter and update it."],
+        "maintain": ["Keep the same list of expense types in both your budget and your expenses.",
+                     "Set the budget before the month starts, not after."],
+        "template": [
+            {"category": "Rent", "budget": 15000, "date": "2026-01-01"},
+            {"category": "Salaries", "budget": 40000, "date": "2026-01-01"},
+            {"category": "Electricity", "budget": 4000, "date": "2026-01-01"}],
+    },
+    "staff": {
+        "label": "Staff hours and output",
+        "roles": {"employee": "Employee name or ID", "hours": "Hours worked", "output": "Output (sales, jobs or items handled)",
+                  "date": "Date (optional)"},
+        "required": ["employee", "hours"],
+        "syn": {"employee": ["employee", "employee_name", "staff", "staff_name", "name", "worker", "employee_id", "person"],
+                "hours": ["hours", "hours_worked", "work_hours", "duration", "time_worked", "shift_hours"],
+                "output": ["output", "sales", "revenue", "jobs", "tasks", "units", "orders_handled", "sales_amount", "billed"],
+                "date": ["date", "work_date", "shift_date", "day"]},
+        "history": "At least 4 weeks of shifts to compare people fairly.",
+        "how": ["Note each person's hours per day from your attendance register or shift sheet.",
+                "Add what each person produced that day: sales made, jobs finished or customers served.",
+                "Enter it weekly from your attendance book into the template."],
+        "maintain": ["Record hours and output for every shift, not only the busy ones.",
+                     "Use the same name or ID for each person every time."],
+        "template": [
+            {"date": "2026-01-05", "employee": "Asha", "hours": 8, "output": 12500},
+            {"date": "2026-01-05", "employee": "Ravi", "hours": 8, "output": 9800},
+            {"date": "2026-01-06", "employee": "Asha", "hours": 6, "output": 8400}],
+    },
+    "capacity": {
+        "label": "Bookings and capacity",
+        "roles": {"date": "Date", "booked": "Slots, rooms or seats used", "capacity": "Slots, rooms or seats available",
+                  "resource": "Room, chair or class name (optional)"},
+        "required": ["date", "booked", "capacity"],
+        "syn": {"date": ["date", "day", "booking_date", "stay_date", "appointment_date"],
+                "booked": ["booked", "used", "occupied", "appointments", "bookings", "seats_filled", "rooms_sold", "attended"],
+                "capacity": ["capacity", "available", "total_slots", "slots", "rooms", "seats", "total_rooms"],
+                "resource": ["resource", "room", "chair", "class", "branch", "service"]},
+        "history": "At least 8 weeks, one row per day (or per day and room).",
+        "how": ["Each day, count how many slots, rooms or seats you could have sold, and how many you did.",
+                "Use your appointment book, booking sheet or reservation system for the numbers.",
+                "If you have several rooms or chairs, add one row for each."],
+        "maintain": ["Record capacity even on quiet days so the average is honest.",
+                     "Count a slot as used only if it was actually served."],
+        "template": [
+            {"date": "2026-01-05", "booked": 14, "capacity": 20, "resource": "Chair 1"},
+            {"date": "2026-01-06", "booked": 19, "capacity": 20, "resource": "Chair 1"},
+            {"date": "2026-01-07", "booked": 8, "capacity": 20, "resource": "Chair 1"}],
     },
 }
 

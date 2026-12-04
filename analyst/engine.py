@@ -34,7 +34,8 @@ def question_list(goal_id):
         elif qid in extras:
             x = extras[qid]
             out.append({"id": qid, "kind": "extra", "title": x["title"], "example": x["example"],
-                        "needs": x["needs"], "fn": x["fn"], "action": sc["actions"].get(qid)})
+                        "needs": x["needs"], "fn": x["fn"], "action": sc["actions"].get(qid),
+                        "requires": x.get("requires", {}), "min_days": x.get("min_days", 0), "beta": x.get("beta", False)})
     return out
 
 
@@ -62,17 +63,22 @@ def check(q, data):
     out = {"status": "ready", "message": "Ready to answer.", "missing": [], "return_days": 0}
     for d in q["needs"]:
         std = data[d]["std"]
-        cols = _cols_missing(d, std)
+        cols = [r for r in (q.get("requires", {}).get(d) or datasets.DATASETS[d]["required"]) if not readiness._role_ok(std, r)]
         if cols:
             names = ", ".join(datasets.DATASETS[d]["roles"][c].split(" (")[0].lower() for c in cols)
             return {"status": "needs_data", "message": f"Your {datasets.label(d).lower()} file needs: {names}.",
                     "missing": [], "missing_cols": [(d, c) for c in cols], "return_days": 14}
-        if len(std) < 5:
+        if len(std) < (5 if "date" in std.columns else 1):
             return {"status": "needs_history", "message": f"Your {datasets.label(d).lower()} file has too few rows ({len(std)}).",
                     "missing": [], "return_days": 14}
-    if q["id"] == "stock_cover" and readiness.span_days(data["sales"]["std"]) < 30:
-        return {"status": "needs_history", "message": "Needs at least 30 days of sales history to estimate how fast items sell.",
-                "missing": [], "return_days": 30}
+    need_days = q.get("min_days", 0)
+    for d in q["needs"]:
+        std = data[d]["std"]
+        if need_days and "date" in std.columns and std["date"].notna().any() and readiness.span_days(std) < need_days:
+            have = readiness.span_days(std)
+            return {"status": "needs_history", "missing": [], "return_days": need_days - have,
+                    "message": f"Needs at least {readiness.fmt_days(need_days)} of history in your {datasets.label(d).lower()} file "
+                               f"(you have {readiness.fmt_days(have)}). Come back in about {readiness.fmt_days(need_days - have)}."}
     return out
 
 

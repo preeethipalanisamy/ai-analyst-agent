@@ -4,7 +4,7 @@ import html
 from pathlib import Path
 import streamlit as st
 
-from analyst import datasets, engine, llm, profiling, readiness, report, ui
+from analyst import datasets, engine, intake, llm, pdf, profiling, readiness, report, ui
 
 st.set_page_config(page_title="Business Analyst", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
 ui.inject()
@@ -16,6 +16,8 @@ S.setdefault("files", {})        # dataset id -> (filename, bytes)
 S.setdefault("upn", {})          # dataset id -> counter used to reset an uploader
 S.setdefault("qid", None)
 S.setdefault("out", None)
+S.setdefault("grids", {})        # dataset id -> editable table from a photo
+S.setdefault("gridn", {})        # dataset id -> counter that resets the table editor
 NA = "— not available —"
 LEVEL_KIND = {"High": "ready", "Medium": "data", "Low": "bad"}
 
@@ -59,7 +61,8 @@ with st.sidebar:
     else:
         st.markdown(ui.chip("off", "AI off" if cfg else "Offline mode"), unsafe_allow_html=True)
     st.caption("Numbers are always calculated with pandas. AI only wraps the result in plain language, "
-               "and only summary numbers are sent, never your raw rows.")
+               "and only summary numbers are sent, never your raw rows. The one exception: if you choose to read a "
+               "photo of paper records, that photo is sent to the AI provider.")
 
 
 # ------------------------------------------------------------------ report rendering
@@ -118,8 +121,20 @@ def render_report(out):
                     st.markdown("- " + n)
     if out["missing"]:
         st.warning("**Not available with your current data**\n\n" + "\n".join(f"- {m}" for m in out["missing"]))
-    st.download_button("Download report (Markdown)", report.build_single(out), file_name="business_report.md",
-                       mime="text/markdown", type="primary")
+    if "pdf" not in out:
+        try:
+            out["pdf"] = pdf.build_pdf(out)
+        except Exception as e:
+            out["pdf"], out["pdf_error"] = None, str(e)[:150]
+    d1, d2 = st.columns(2, gap="small")
+    if out["pdf"]:
+        d1.download_button("Download PDF report", out["pdf"], file_name="business_report.pdf", mime="application/pdf",
+                           type="primary", width="stretch")
+    else:
+        d1.caption(f"PDF could not be created ({out.get('pdf_error')}). Use the Markdown download.")
+    d2.download_button("Download as Markdown", report.build_single(out), file_name="business_report.md",
+                       mime="text/markdown", width="stretch")
+    ui.note("In the PDF, names written in scripts other than Latin, Greek or Cyrillic may not display. The Markdown file keeps them.")
 
 
 def generate(q, data, goal_id, key):
@@ -205,6 +220,41 @@ def quality_tab(goal_id, qs, checks, data):
         st.markdown("- " + h)
 
 
+# ------------------------------------------------------------------ paper records helper
+def records_helper(ds):
+    mode = st.radio("How do you want to add them?", ["Photo of paper records", "Type them in"], key=f"mode_{ds}",
+                    horizontal=True, label_visibility="collapsed")
+    grid = None
+    if mode.startswith("Photo"):
+        ai = cfg if (cfg and use_ai) else None
+        img = st.file_uploader("Photo", type=["png", "jpg", "jpeg", "webp"], key=f"img_{ds}", label_visibility="collapsed")
+        if not ai:
+            ui.note("Reading photos needs AI. Add a free Gemini or Groq key in Secrets and switch AI on, or use Type them in.")
+        else:
+            ui.note(f"The photo itself is sent to {cfg['provider']} so it can be read. Do not upload photos with information you cannot share. "
+                    "Take it flat, in good light, one page at a time.")
+            if img is not None and st.button("Read the photo", key=f"read_{ds}"):
+                with st.spinner("Reading your photo..."):
+                    try:
+                        S.grids[ds] = intake.extract(ai, img.getvalue(), ds)
+                        S.gridn[ds] = S.gridn.get(ds, 0) + 1
+                    except (llm.LLMError, ValueError) as e:
+                        st.error(f"Could not read this photo: {e}. Try a clearer, flatter photo, or type the rows in.")
+        grid = S.grids.get(ds)
+    else:
+        grid = intake.blank_grid(ds)
+    if grid is not None:
+        st.caption("Check every row and fix mistakes, especially digits, names and dates. Add rows at the bottom of the table.")
+        edited = st.data_editor(grid, num_rows="dynamic", key=f"ed_{ds}_{S.gridn.get(ds, 0)}", width="stretch")
+        if st.button("Use these rows", key=f"use_{ds}", type="primary"):
+            csv = intake.grid_to_csv(edited)
+            if csv is None:
+                st.warning("Add at least one row first.")
+            else:
+                S.files[ds] = (f"{ds}_entered.csv", csv)
+                st.rerun()
+
+
 # ------------------------------------------------------------------ analyze tab
 def analyze():
     ui.step(1, "Tell us about your business", "Pick your business type and the decision you want help with.")
@@ -246,6 +296,8 @@ def analyze():
                 st.button("Remove file", key=f"rm_{ds}", on_click=remove_file, args=(ds,))
             st.download_button("Blank template (CSV)", datasets.template_bytes(ds), file_name=f"{ds}_template.csv",
                                mime="text/csv", key=f"tpl_{ds}")
+            with st.expander("No file? Photograph or type your records"):
+                records_helper(ds)
 
     # ---- read files and map columns
     data = {}
@@ -300,7 +352,8 @@ def analyze():
             label = None
             if c["status"] == "needs_file":
                 label = "Needs " + " + ".join(datasets.label(d).lower() for d in c["missing_files"])
-            st.markdown(ui.status_chip(c["status"], label), unsafe_allow_html=True)
+            beta = " " + ui.chip("history", "Beta") if q.get("beta") else ""
+            st.markdown(ui.status_chip(c["status"], label) + beta, unsafe_allow_html=True)
             sel = S.qid == q["id"]
             st.button("Selected" if sel else "Choose this question", key="q_" + q["id"], type="primary" if sel else "secondary",
                       disabled=not data, on_click=choose, args=(q["id"],), width="stretch")
@@ -348,7 +401,7 @@ def how_it_works():
         st.markdown("**What is calculated, and what is AI**")
         st.markdown("- Every number is calculated by code (pandas) from your files.\n"
                     "- AI, if switched on, only turns those numbers into plain language.\n"
-                    "- Only summary figures are sent to AI, never your raw rows.\n"
+                    "- Only summary figures are sent to AI, never your raw rows. The exception is a photo you choose to read, which is sent to the AI provider.\n"
                     "- Without an AI key the app still works with built-in wording.")
     with c2.container(border=True):
         st.markdown("**How to read the confidence label**")
@@ -358,9 +411,13 @@ def how_it_works():
     st.markdown("### What it covers today")
     st.markdown("**Businesses:** " + ", ".join(c["label"] for c in SC["companies"].values()) + ".  \n"
                 "**Goals:** " + ", ".join(g["label"] for g in SC["goals"].values()) + ".  \n"
-                "**Files:** sales records, expenses, invoices and payments, and current stock.")
+                "**Files:** sales records, expenses, invoices and payments, current stock, budget, staff hours and bookings or capacity.")
+    st.markdown("### Beta questions")
+    st.markdown("Questions marked **Beta** are newer. They run on the same safe pandas calculations but have had less real-world testing, "
+                "so double-check them against your own records.")
     st.markdown("### Limits to know")
-    st.markdown("- Files must be tables (one header row). Photos of ledgers and scanned bills are not supported yet.\n"
+    st.markdown("- Files must be tables (one header row). Photos of ledgers and bills can be read with AI, but handwriting is error-prone, "
+                "so you always review the rows before using them.\n"
                 "- Forecasts are simple trend-and-season estimates, shown as guides, not promises.\n"
                 "- Judgements compare your data with its own history. No industry benchmarks are assumed.")
     with st.container(border=True):

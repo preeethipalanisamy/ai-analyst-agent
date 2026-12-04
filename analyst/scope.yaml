@@ -1,129 +1,477 @@
 # What the app offers: business types, goals, which files each goal needs,
-# which questions belong to each goal. Edit this file to add businesses or goals;
-# no Python changes are needed unless you add a brand-new analysis.
+# which questions belong to each goal. Edit this file to add businesses or goals.
+# A brand-new analysis also needs one Python function (analyses.py or extra.py).
 
 companies:
   retail:
     label: Retail shop
     blurb: Store selling products to walk-in customers
-    record_hint: "One row per item sold on each bill"
-    goals: [sales, customers, marketing, pricing_profit, inventory, cash_flow]
+    record_hint: One row per item sold on each bill
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - inventory
+    - cash_flow
+    - costs
+    - staff
+    - planning
   ecommerce:
     label: Online store / e-commerce
     blurb: Orders from your website or marketplaces
-    record_hint: "One row per product line in each order"
-    goals: [sales, customers, marketing, pricing_profit, inventory, cash_flow]
+    record_hint: One row per product line in each order
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - inventory
+    - cash_flow
+    - costs
+    - planning
   restaurant:
     label: Restaurant, café or food business
     blurb: Dine-in, takeaway or delivery
-    record_hint: "One row per item sold on each bill"
-    goals: [sales, customers, marketing, pricing_profit, inventory, cash_flow]
+    record_hint: One row per item sold on each bill
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - inventory
+    - cash_flow
+    - costs
+    - staff
+    - operations
+    - planning
   wholesale:
     label: Wholesale or distribution
     blurb: Selling in bulk to shops or other businesses
-    record_hint: "One row per product line on each invoice"
-    goals: [sales, customers, pricing_profit, inventory, cash_flow]
+    record_hint: One row per product line on each invoice
+    goals:
+    - sales
+    - customers
+    - pricing_profit
+    - inventory
+    - cash_flow
+    - costs
+    - staff
+    - planning
   services:
     label: Service business or agency
     blurb: Clinic, salon, consultancy, agency, coaching and similar
-    record_hint: "One row per job, visit or invoice"
-    goals: [sales, customers, marketing, pricing_profit, cash_flow]
+    record_hint: One row per job, visit or invoice
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - cash_flow
+    - costs
+    - staff
+    - operations
+    - planning
   subscription:
     label: Subscription or membership
     blurb: Recurring plans such as gyms, software or memberships
-    record_hint: "One row per payment or renewal"
-    goals: [sales, customers, marketing, pricing_profit, cash_flow]
-
+    record_hint: One row per payment or renewal
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - cash_flow
+    - costs
+    - planning
+  manufacturing:
+    label: Manufacturing or production
+    blurb: Making goods in a workshop, factory or kitchen unit
+    record_hint: One row per product line on each invoice
+    goals:
+    - sales
+    - customers
+    - pricing_profit
+    - inventory
+    - cash_flow
+    - costs
+    - staff
+    - operations
+    - planning
+  clinic_salon:
+    label: Clinic, salon or appointment business
+    blurb: Services booked by appointment
+    record_hint: One row per visit or service billed
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - cash_flow
+    - costs
+    - staff
+    - operations
+    - planning
+  education:
+    label: Education or coaching
+    blurb: Schools, tuition centres, training and courses
+    record_hint: One row per fee payment or enrolment
+    goals:
+    - sales
+    - customers
+    - marketing
+    - cash_flow
+    - costs
+    - staff
+    - operations
+    - planning
+  hospitality:
+    label: Hotel, travel or tourism
+    blurb: Rooms, tours, bookings and stays
+    record_hint: One row per booking or payment
+    goals:
+    - sales
+    - customers
+    - marketing
+    - pricing_profit
+    - cash_flow
+    - costs
+    - staff
+    - operations
+    - planning
+  agri:
+    label: Farm or agri business
+    blurb: Crops, produce, dairy or agri trading
+    record_hint: One row per sale of produce
+    goals:
+    - sales
+    - pricing_profit
+    - inventory
+    - cash_flow
+    - costs
+    - staff
+    - planning
+  construction:
+    label: Construction or contracting
+    blurb: Projects, contracts and site work
+    record_hint: One row per invoice or project payment
+    goals:
+    - sales
+    - customers
+    - pricing_profit
+    - cash_flow
+    - costs
+    - staff
+    - planning
 goals:
   sales:
     label: Grow sales
     blurb: Understand trends, best sellers and what to expect next
     datasets:
-      - {id: sales, role: core, why: "Every sales analysis is calculated from your sales records."}
-    questions: [kpi_summary, revenue_trend, growth_mom, aov_trend, weekday_pattern, seasonality, top_products, bottom_products, category_share, revenue_by_region, anomalies, forecast, growth_plan]
+    - id: sales
+      role: core
+      why: Every sales analysis is calculated from your sales records.
+    questions:
+    - kpi_summary
+    - revenue_trend
+    - growth_mom
+    - aov_trend
+    - weekday_pattern
+    - seasonality
+    - top_products
+    - bottom_products
+    - category_share
+    - revenue_by_region
+    - anomalies
+    - forecast
+    - growth_plan
   customers:
     label: Keep and win customers
     blurb: Find loyal customers, repeat buyers and those about to leave
     datasets:
-      - {id: sales, role: core, why: "Needs a customer ID or name on each sale to follow people over time."}
-    questions: [new_customers_trend, repeat_rate, top_customers_pareto, rfm_segments, cohort_retention, churn_risk, retention_plan]
+    - id: sales
+      role: core
+      why: Needs a customer ID or name on each sale to follow people over time.
+    questions:
+    - new_customers_trend
+    - repeat_rate
+    - top_customers_pareto
+    - rfm_segments
+    - cohort_retention
+    - churn_risk
+    - retention_plan
   marketing:
     label: Improve marketing
     blurb: See which channels and timing bring the best results
     datasets:
-      - {id: sales, role: core, why: "Needs a channel column (where the sale came from) and ideally cost."}
-    questions: [revenue_by_channel, margin_by_channel, new_customers_trend, seasonality, weekday_pattern, revenue_by_region, marketing_plan]
+    - id: sales
+      role: core
+      why: Needs a channel column (where the sale came from) and ideally cost.
+    questions:
+    - revenue_by_channel
+    - margin_by_channel
+    - new_customers_trend
+    - seasonality
+    - weekday_pattern
+    - revenue_by_region
+    - marketing_plan
   pricing_profit:
     label: Improve profit and pricing
     blurb: Find what really makes money and where it leaks
     datasets:
-      - {id: sales, role: core, why: "Sales with a cost column show profit by product, category and channel."}
-      - {id: expenses, role: more, why: "Rent, salaries and other running costs show your true net profit."}
-    questions: [profit_by_product, margin_by_category, margin_by_channel, basket_pairs, profit_overview, expense_breakdown, profit_plan]
+    - id: sales
+      role: core
+      why: Sales with a cost column show profit by product, category and channel.
+    - id: expenses
+      role: more
+      why: Rent, salaries and other running costs show your true net profit.
+    questions:
+    - profit_by_product
+    - margin_by_category
+    - margin_by_channel
+    - basket_pairs
+    - profit_overview
+    - expense_breakdown
+    - profit_plan
   inventory:
     label: Manage stock and buying
     blurb: Avoid running out, and avoid cash stuck in slow stock
     datasets:
-      - {id: inventory, role: core, why: "Current stock by product tells us what you are holding."}
-      - {id: sales, role: core, why: "Sales speed tells us how long each item will last."}
-    questions: [stock_cover, top_products, bottom_products, seasonality, basket_pairs, product_plan]
+    - id: inventory
+      role: core
+      why: Current stock by product tells us what you are holding.
+    - id: sales
+      role: core
+      why: Sales speed tells us how long each item will last.
+    questions:
+    - stock_cover
+    - top_products
+    - bottom_products
+    - seasonality
+    - basket_pairs
+    - product_plan
   cash_flow:
     label: Control cash and payments
     blurb: Know who owes you, where money goes and what is coming
     datasets:
-      - {id: invoices, role: core, why: "Unpaid invoices show who owes you and how late they are."}
-      - {id: expenses, role: more, why: "Shows where your money goes each month."}
-      - {id: sales, role: more, why: "Adds revenue trends and a forecast to the cash picture."}
-    questions: [receivables_aging, expense_breakdown, profit_overview, revenue_trend, forecast, risk_review]
-
+    - id: invoices
+      role: core
+      why: Unpaid invoices show who owes you and how late they are.
+    - id: expenses
+      role: more
+      why: Shows where your money goes each month.
+    - id: sales
+      role: more
+      why: Adds revenue trends and a forecast to the cash picture.
+    questions:
+    - receivables_aging
+    - expense_breakdown
+    - profit_overview
+    - revenue_trend
+    - forecast
+    - risk_review
+  costs:
+    label: Control costs
+    blurb: See where money goes and where to cut
+    datasets:
+    - id: expenses
+      role: core
+      why: Every cost analysis starts from your recorded expenses.
+    - id: budget
+      role: more
+      why: A monthly budget lets us show where you are overspending.
+    - id: sales
+      role: more
+      why: Sales let us compare costs with revenue and find break-even.
+    questions:
+    - expense_breakdown
+    - vendor_spend
+    - budget_vs_actual
+    - profit_overview
+    - break_even
+  staff:
+    label: Improve team productivity
+    blurb: Compare hours and output, and plan around busy days
+    datasets:
+    - id: staff
+      role: core
+      why: Hours and output per person show who delivers what.
+    - id: sales
+      role: more
+      why: Sales by day and season show when you need more hands.
+    questions:
+    - staff_productivity
+    - weekday_pattern
+    - seasonality
+    - aov_trend
+  operations:
+    label: Use capacity better
+    blurb: Find idle and overbooked days for rooms, chairs, tables or classes
+    datasets:
+    - id: capacity
+      role: core
+      why: Slots used versus slots available show how well you fill your capacity.
+    - id: sales
+      role: more
+      why: Sales add busy-day and seasonal patterns.
+    questions:
+    - capacity_utilization
+    - weekday_pattern
+    - seasonality
+    - anomalies
+  planning:
+    label: Plan and forecast
+    blurb: 'Look ahead: forecasts, break-even and what-if scenarios'
+    datasets:
+    - id: sales
+      role: core
+      why: Forecasts are built from your sales history.
+    - id: expenses
+      role: more
+      why: Expenses turn a sales forecast into a profit and cash outlook.
+    questions:
+    - forecast
+    - seasonality
+    - growth_mom
+    - cash_projection
+    - break_even
+    - growth_plan
+    - risk_review
 extras:
-  - id: expense_breakdown
-    title: Where is my money going?
-    example: "Which expenses are the biggest, and are any growing?"
-    needs: [expenses]
-    fn: expense_breakdown
-  - id: profit_overview
-    title: Am I actually making a profit?
-    example: "How do my monthly sales compare with my expenses?"
-    needs: [sales, expenses]
-    fn: profit_overview
-  - id: receivables_aging
-    title: Who owes me money, and for how long?
-    example: "Which customers have unpaid invoices and how late are they?"
-    needs: [invoices]
-    fn: receivables_aging
-  - id: stock_cover
-    title: What will run out, and what is stuck on the shelf?
-    example: "Which items need reordering and which are not selling?"
-    needs: [inventory, sales]
-    fn: stock_cover
-
-# One line of "what to do next" per analysis (shown in the report summary).
+- id: expense_breakdown
+  title: Where is my money going?
+  example: Which expenses are the biggest, and are any growing?
+  needs:
+  - expenses
+  fn: expense_breakdown
+- id: profit_overview
+  title: Am I actually making a profit?
+  example: How do my monthly sales compare with my expenses?
+  needs:
+  - sales
+  - expenses
+  fn: profit_overview
+  min_days: 30
+- id: receivables_aging
+  title: Who owes me money, and for how long?
+  example: Which customers have unpaid invoices and how late are they?
+  needs:
+  - invoices
+  fn: receivables_aging
+- id: stock_cover
+  title: What will run out, and what is stuck on the shelf?
+  example: Which items need reordering and which are not selling?
+  needs:
+  - inventory
+  - sales
+  fn: stock_cover
+  min_days: 30
+- id: vendor_spend
+  title: Who do I pay the most?
+  example: Which suppliers take most of my spending?
+  needs:
+  - expenses
+  fn: vendor_spend
+  requires:
+    expenses:
+    - amount
+    - vendor
+  beta: true
+- id: budget_vs_actual
+  title: Am I staying within budget?
+  example: Which expense types are over or under budget?
+  needs:
+  - expenses
+  - budget
+  fn: budget_vs_actual
+  requires:
+    expenses:
+    - amount
+    - category
+    budget:
+    - category
+    - budget
+  beta: true
+- id: staff_productivity
+  title: How productive is my team?
+  example: Who delivers the most per hour?
+  needs:
+  - staff
+  fn: staff_productivity
+  beta: true
+- id: capacity_utilization
+  title: How full are my slots, rooms or seats?
+  example: Which days are overbooked and which are empty?
+  needs:
+  - capacity
+  fn: capacity_utilization
+  min_days: 28
+  beta: true
+- id: break_even
+  title: How much must I sell to break even?
+  example: What monthly sales cover my costs?
+  needs:
+  - sales
+  - expenses
+  fn: break_even
+  requires:
+    sales:
+    - date
+    - revenue
+    - cost
+    expenses:
+    - date
+    - amount
+  min_days: 60
+  beta: true
+- id: cash_projection
+  title: What could the next 3 months look like?
+  example: What if my sales drop next quarter?
+  needs:
+  - sales
+  - expenses
+  fn: cash_projection
+  requires:
+    sales:
+    - date
+    - revenue
+    expenses:
+    - date
+    - amount
+  min_days: 60
+  beta: true
 actions:
-  kpi_summary: "Use these headline numbers as your baseline and compare them again next month."
-  revenue_trend: "If the trend is falling, check pricing, stock and marketing for the weakest months first."
-  growth_mom: "Investigate the best and worst months and repeat what drove the best one."
-  aov_trend: "To raise order value, try bundles, minimum-order offers or add-on suggestions."
-  weekday_pattern: "Staff and promote around your strongest days; test offers on the slowest ones."
-  seasonality: "Plan stock, staff and campaigns ahead of your peak months."
-  top_products: "Never run out of these; consider featuring them and protecting their supply."
-  bottom_products: "Review the weakest sellers: discount, bundle or drop them to free up cash."
-  category_share: "Shift attention to categories that carry most revenue, and test growth in smaller ones."
-  basket_pairs: "Bundle or place frequently bought-together items next to each other."
-  new_customers_trend: "If new customers are slowing, review which channel or offer brought them in before."
-  repeat_rate: "Raise repeat purchases with reminders, loyalty offers and follow-ups."
-  top_customers_pareto: "Protect your biggest customers and reduce dependence on a few of them."
-  rfm_segments: "Reward your best customers and send win-back offers to those who are drifting."
-  cohort_retention: "Find the month where customers drop off and add a follow-up before it."
-  churn_risk: "Contact the at-risk customers listed with a personal offer this week."
-  revenue_by_channel: "Move budget gradually toward the channels that bring the most revenue."
-  margin_by_channel: "Prefer channels with healthy margins, not just high sales."
-  revenue_by_region: "Focus on strong regions and test one new region at a time."
-  profit_by_product: "Raise prices or cut costs on low-margin products; promote the high-margin ones."
-  margin_by_category: "Fix or drop categories with thin margins."
-  anomalies: "Check the flagged days for errors, one-off events or fraud."
-  forecast: "Use the forecast range, not a single number, when planning stock and cash."
-  expense_breakdown: "Review the largest and fastest-growing categories first for savings."
-  profit_overview: "If months show a loss, compare which costs rose or which sales fell."
-  receivables_aging: "Call the longest-overdue customers first and send reminders before due dates."
-  stock_cover: "Reorder items marked urgent, and discount or bundle items that are not selling."
+  kpi_summary: Use these headline numbers as your baseline and compare them again next month.
+  revenue_trend: If the trend is falling, check pricing, stock and marketing for the weakest months first.
+  growth_mom: Investigate the best and worst months and repeat what drove the best one.
+  aov_trend: To raise order value, try bundles, minimum-order offers or add-on suggestions.
+  weekday_pattern: Staff and promote around your strongest days; test offers on the slowest ones.
+  seasonality: Plan stock, staff and campaigns ahead of your peak months.
+  top_products: Never run out of these; consider featuring them and protecting their supply.
+  bottom_products: 'Review the weakest sellers: discount, bundle or drop them to free up cash.'
+  category_share: Shift attention to categories that carry most revenue, and test growth in smaller ones.
+  basket_pairs: Bundle or place frequently bought-together items next to each other.
+  new_customers_trend: If new customers are slowing, review which channel or offer brought them in before.
+  repeat_rate: Raise repeat purchases with reminders, loyalty offers and follow-ups.
+  top_customers_pareto: Protect your biggest customers and reduce dependence on a few of them.
+  rfm_segments: Reward your best customers and send win-back offers to those who are drifting.
+  cohort_retention: Find the month where customers drop off and add a follow-up before it.
+  churn_risk: Contact the at-risk customers listed with a personal offer this week.
+  revenue_by_channel: Move budget gradually toward the channels that bring the most revenue.
+  margin_by_channel: Prefer channels with healthy margins, not just high sales.
+  revenue_by_region: Focus on strong regions and test one new region at a time.
+  profit_by_product: Raise prices or cut costs on low-margin products; promote the high-margin ones.
+  margin_by_category: Fix or drop categories with thin margins.
+  anomalies: Check the flagged days for errors, one-off events or fraud.
+  forecast: Use the forecast range, not a single number, when planning stock and cash.
+  expense_breakdown: Review the largest and fastest-growing categories first for savings.
+  profit_overview: If months show a loss, compare which costs rose or which sales fell.
+  receivables_aging: Call the longest-overdue customers first and send reminders before due dates.
+  stock_cover: Reorder items marked urgent, and discount or bundle items that are not selling.
+  vendor_spend: Negotiate with your top vendors, and get a second quote for anything that is rising fast.
+  budget_vs_actual: Look at the overspent categories first and decide whether to cut spending or adjust the budget.
+  staff_productivity: Share what top performers do, and support those who are behind with training or better scheduling.
+  capacity_utilization: Fill quiet days with offers, and add capacity or raise prices on days that are nearly full.
+  break_even: Compare recent sales with the break-even figure each month. If you fall short, raise prices or cut
+    fixed costs.
+  cash_projection: Use the lower scenario to decide how much cash cushion you need before taking on new costs.

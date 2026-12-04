@@ -13,8 +13,14 @@ def _bundle():
     exp = pd.DataFrame({"Date": rng.choice(days, 120), "Amount": rng.integers(500, 9000, 120), "Type": rng.choice(["Rent", "Pay"], 120)})
     inv = pd.DataFrame({"Invoice Date": rng.choice(days[-120:], 25), "Customer": rng.choice(list("XYZ"), 25), "Amount": rng.integers(1000, 9000, 25)})
     stock = pd.DataFrame({"Product": ["Tea", "Coffee", "Milk", "Cocoa"], "Stock": [5, 500, 40, 10]})
+    exp["Paid To"] = rng.choice(["V1", "V2", "V3"], 120)
+    budget = pd.DataFrame({"Type": ["Rent", "Pay"], "Budget": [2000, 5000]})
+    staff = pd.DataFrame({"Name": rng.choice(["Asha", "Ravi", "Meena"], 90), "Hours Worked": rng.integers(4, 9, 90),
+                          "Sales": rng.integers(2000, 9000, 90), "Date": rng.choice(days, 90)})
+    cap = pd.DataFrame({"Date": days[:120], "Booked": rng.integers(5, 20, 120), "Capacity": 20})
     data = {}
-    for ds, raw in [("sales", sales), ("expenses", exp), ("invoices", inv), ("inventory", stock)]:
+    for ds, raw in [("sales", sales), ("expenses", exp), ("invoices", inv), ("inventory", stock),
+                    ("budget", budget), ("staff", staff), ("capacity", cap)]:
         std = datasets.standardize(ds, raw, datasets.guess(ds, raw))
         data[ds] = {"name": ds, "raw": raw, "std": std, "prof": profiling.profile(raw, std)}
     return data
@@ -63,3 +69,20 @@ def test_scope_references_are_valid():
         assert all(g in sc["goals"] for g in c["goals"])
     for goal in sc["goals"]:
         assert engine.question_list(goal), goal
+
+
+def test_new_analyses_produce_facts():
+    data = _bundle()
+    seen = set()
+    for goal in engine.scope()["goals"]:
+        for q in engine.question_list(goal):
+            if q["kind"] == "extra" and engine.check(q, data)["status"] == "ready":
+                results, _ = engine.run(q, data)
+                assert results[0]["facts"], q["id"]
+                seen.add(q["id"])
+    assert {"vendor_spend", "budget_vs_actual", "staff_productivity", "capacity_utilization", "break_even", "cash_projection"} <= seen
+
+
+def test_every_company_goal_is_defined():
+    sc = engine.scope()
+    assert len(sc["companies"]) == 12 and len(sc["goals"]) == 10
