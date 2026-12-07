@@ -30,7 +30,7 @@ def test_catalog_is_consistent():
 
 
 def test_mapping_detects_all_roles_on_sample():
-    assert all(FULL[1][r] for r in mapping.ROLES)
+    assert all(FULL[1][r] for r in mapping.ROLES if r != "profit")   # profit is an optional extra
 
 
 def test_every_question_runs_on_full_data():

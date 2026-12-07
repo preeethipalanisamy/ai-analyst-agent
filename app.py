@@ -67,7 +67,13 @@ with st.sidebar:
 
 # ------------------------------------------------------------------ report rendering
 def render_report(out):
-    q, summ, conf = out["q"], out["summary"], out["confidence"]
+    q = out["q"]
+    if not out["results"]:
+        st.markdown(f"## {q['title']}")
+        st.warning("**This analysis could not be completed with your data.**\n\n" + "\n".join(f"- {m}" for m in out["missing"])
+                   + "\n\nCheck the Data quality and collection plan tab, and the column matching in step 2.")
+        return
+    summ, conf = out["summary"], out["confidence"]
     st.markdown(f"## {q['title']}")
     chips = ui.chip(LEVEL_KIND[conf["level"]], f"Confidence: {conf['level']}") + " " + \
         " ".join(ui.chip("off", u) for u in out["datasets_used"]) + (" " + ui.chip("off", out["period"]) if out["period"] else "")
@@ -317,14 +323,14 @@ def analyze():
             v = S.get(f"map_{ds}_{role}_{name}")
             m[role] = guess[role] if v is None else (None if v == NA else v)
         std = datasets.standardize(ds, raw, m)
-        data[ds] = {"name": name, "raw": raw, "map": m, "std": std, "prof": profiling.profile(raw, std)}
+        data[ds] = {"name": name, "raw": raw, "map": m, "std": std, "prof": profiling.profile(raw, std, m)}
 
     if data:
         n_idx, n_label = engine.depth(len(data), len(gd))
         ui.meter(n_idx, n_label)
         if len(data) < len(gd):
             ui.note(f"{len(gd) - len(data)} more file(s) would give a fuller picture.")
-        problems = [ds for ds, d in data.items() if any(not d["map"].get(r) for r in datasets.DATASETS[ds]["required"])]
+        problems = [ds for ds, d in data.items() if any(r not in d["std"].columns for r in datasets.DATASETS[ds]["required"])]
         with st.expander("Check how your columns were read", expanded=bool(problems)):
             for ds, d in data.items():
                 D = datasets.DATASETS[ds]

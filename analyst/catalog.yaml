@@ -114,7 +114,7 @@ questions:
     title: New customers over time
     examples: ["How many new customers do we get each month?", "Are we acquiring customers?"]
     keywords: [new customers, customer acquisition, acquiring, customer growth, how many customers, customer count, customers per month, new buyers]
-    requires: [date, customer]
+    requires: [date, customer, revenue]
     min_days: 60
     fn: new_customers_trend
 
@@ -123,7 +123,7 @@ questions:
     title: Repeat customer rate
     examples: ["How many customers buy again?", "What is our repeat purchase rate?"]
     keywords: [repeat, buy again, come back, returning customers, repeat rate, repeat purchase, loyalty, loyal customers, one time buyers]
-    requires: [customer, order_id]
+    requires: [customer, order_id, revenue]
     fn: repeat_rate
 
   - id: top_customers_pareto
@@ -149,7 +149,7 @@ questions:
     title: Retention by signup month (cohorts)
     examples: ["How well do we retain customers?", "Show cohort retention"]
     keywords: [retention, retain, cohort, cohorts, stick around, customer lifetime, lifetime, stay with us, retention rate]
-    requires: [customer, date]
+    requires: [customer, date, revenue]
     min_days: 120
     min_rows: 200
     fn: cohort_retention

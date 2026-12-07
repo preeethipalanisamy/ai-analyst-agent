@@ -1,111 +1,160 @@
-# 📊 Business Analyst
+# AI Business Analyst Agent
 
-A guided analyst for small and mid-size businesses. The user **chooses a business type and a goal, uploads the files we ask for, picks a question, and gets a two-layer report**: a plain-language summary for decision makers on top, detailed numbers below for analysts. A second section checks **data quality** and explains **what to collect and maintain** to get better answers.
+An AI-assisted business analytics application that helps small and mid-sized businesses turn operational spreadsheets into structured analysis and practical decision support. Users select a business type and analytical goal, provide relevant CSV or Excel data, and explore supported business questions through a guided workflow.
 
-> Institute project built with AI assistance. All demo data is **synthetic**.
+The application combines deterministic Python analysis with optional large language model (LLM) assistance. Analytical calculations are performed by pandas-based functions; the AI layer is used for question interpretation and plain-language explanations rather than as the source of numerical results.
 
-## The flow (version 2)
+## Project overview
 
-1. **Business type + goal** (dropdowns): 12 business types, 10 goals. See `analyst/scope.yaml`.
-2. **Add data**: each goal lists the files it needs (sales, expenses, invoices, stock). Upload at least one; more files give a deeper analysis. Blank templates can be downloaded for businesses that keep paper records.
-3. **Choose a question**: each card shows if the data is ready.
-4. **Results**: *Analysis report* (summary, findings, next steps, confidence, then detail) and *Data quality and collection plan*.
-5. A separate **How it works** tab explains the app and loads example data.
+Business data is often spread across inconsistent spreadsheets, with unclear column names, incomplete records, and no obvious path from a business question to a reliable analysis. This project addresses that problem with a guided analyst workflow that makes data readiness visible before presenting results.
 
-To add a business type, goal or question, edit `analyst/scope.yaml`. A brand-new analysis also needs one function in `analyst/analyses.py` (sales only) or `analyst/extra.py` (multi-file).
+The application supports 12 business types:
 
-Release 2 added: 6 more business types, 4 more goals (costs, team, capacity, planning), 3 more file types (budget, staff hours, bookings/capacity) and 6 new analyses (vendor spend, budget vs actual, team productivity, capacity use, break-even, 3-month scenarios). New analyses are marked **Beta** in the app until tested on real business data.
+- Retail
+- E-commerce
+- Restaurants
+- Wholesale
+- Services
+- Subscription businesses
+- Manufacturing
+- Clinics and salons
+- Education
+- Hospitality
+- Agriculture
+- Construction
 
-Release 3 added: **PDF export** of every report (`analyst/pdf.py`, charts redrawn with matplotlib) and **paper-record intake** (`analyst/intake.py`): photograph a ledger or bill and let AI read it into an editable table, or type rows into a grid. Everything read from a photo must be reviewed and confirmed before use. Photos are sent to the AI provider (Gemini, or Groq's vision model, set with `GROQ_VISION_MODEL` if you need to change it). Model names change over time, so update them in Secrets if a provider retires one.
+Ten analytical goal areas organise the available questions: sales, customers, marketing, pricing and profit, inventory, cash flow, costs, staff, operations, and planning.
 
-Modules: `engine.py` (readiness, running, confidence), `datasets.py` (file types, column guessing, templates), `extra.py` (expenses, profit, receivables, stock analyses), `scope.yaml`.
+The question catalog contains 24 analysis types and six multi-analysis decision strategies. The available analysis depends on the selected business context and the fields present in the uploaded data.
 
----
+## Core capabilities
 
-# Original design notes (still true)
+### Guided business analysis
 
-## Why it's built this way
+The interface structures the analysis around a selected business type, a business goal, the available data, and a specific analytical question. Questions are catalogued with their data requirements and corresponding analysis logic. Unsupported or unmatched questions are not treated as if they had been answered; the application can identify nearby supported questions instead.
 
-| Design choice | Reason |
+### Data intake and column mapping
+
+The application accepts tabular CSV and Excel files. Its data-intake layer profiles uploaded tables and maps varied business column names to analytical concepts using synonym matching and related recognition rules. The mapping interface makes the detected fields visible so that ambiguous mappings can be reviewed.
+
+The project also includes support for paper-record intake. A user-selected photograph of a ledger or bill can be processed by a vision-capable AI provider into an editable table. Extracted values require human review and confirmation before they become analytical input.
+
+### Data readiness and quality assessment
+
+A readiness engine checks whether the available fields are sufficient for each catalogued question. When the data is incomplete, the application identifies missing information and presents a data collection plan rather than silently producing an unsupported result.
+
+The profiling and quality logic checks for issues including missing values, unreadable numbers and dates, unusual values, inconsistent category spelling, future dates, and very small datasets.
+
+### Two-layer analytical reporting
+
+Results are presented through two complementary views:
+
+- **Analysis report:** a plain-language answer, evidence-based findings, relevant next steps, confidence context, and supporting analytical detail.
+- **Data quality and collection plan:** observations about data completeness and quality, missing information, and what additional data would strengthen future analysis.
+
+Reports can be exported in Markdown and PDF formats.
+
+### Interactive visual analysis and scenario exploration
+
+Supported analyses can include tabular results and Plotly visualisations. The analysis catalog covers business questions such as sales performance, customer behaviour, marketing performance, product and pricing analysis, expenses, profitability, receivables, inventory, vendor spend, budget versus actuals, team productivity, capacity utilisation, break-even analysis, and short-horizon planning scenarios.
+
+The scenario functionality is assumption-driven. Its outputs are illustrative calculations based on user-selected inputs, not measured outcomes or validated forecasts.
+
+### Optional AI assistance
+
+The application supports Google Gemini and Groq as optional AI providers. Without an API key, the core application remains usable with offline question matching and built-in explanatory text.
+
+When configured, the AI layer supports:
+- Matching free-text business questions to the supported question catalog.
+- Converting calculated evidence into plain-language explanations.
+- Reading user-selected images of paper records through a vision model.
+
+The LLM does not calculate the underlying KPIs. Numerical analysis is performed by the application's Python analysis functions.
+
+## Application workflow
+
+1. **Business context:** selection of a business type and analytical goal.
+2. **Data intake:** upload of relevant CSV or Excel tables, with optional paper-record capture.
+3. **Data interpretation:** profiling and mapping of uploaded columns to recognised business fields.
+4. **Readiness assessment:** evaluation of whether the selected question has the required data.
+5. **Analysis execution:** routing to the corresponding catalog entry and deterministic pandas analysis.
+6. **Decision support:** presentation of findings, visualisations, caveats, and relevant next steps.
+7. **Data improvement:** a separate quality view highlights data limitations and additional collection needs.
+
+## Technical architecture
+
+| Component | Responsibility |
 |---|---|
-| **Question catalog** (`analyst/catalog.yaml`): 24 question types + 6 decision plans, planned up front | "Answer anything" fails in practice. A catalog defines the scope, the data each question needs, and the analysis behind it. |
-| **pandas computes every number; the AI only explains** | Language models can invent figures. Here the numbers are always real calculations. |
-| **Readiness engine** | Checks every question against your data and returns *what to collect, how, and when to return*. Most tools skip this step. |
-| **Works offline; AI is optional** | Free-tier APIs have limits. Without a key the app still runs fully; a free key adds smarter matching and nicer wording. |
-| **Privacy** | Only summary facts (never raw rows) are sent to the AI; customer-level tables are excluded. |
+| `app.py` | Streamlit application interface and user workflow |
+| `analyst/scope.yaml` | Business types, goals, and business-context scope |
+| `analyst/catalog.yaml` | Supported analytical questions and decision strategies |
+| `analyst/datasets.py` | File intake, data types, column recognition support, and templates |
+| `analyst/mapping.py` | Mapping uploaded column names to analytical concepts |
+| `analyst/profiling.py` | Dataset profiling and quality observations |
+| `analyst/readiness.py` | Data sufficiency checks and collection requirements |
+| `analyst/router.py` | Routing user questions to supported analyses |
+| `analyst/engine.py` | Analysis orchestration, readiness integration, and confidence context |
+| `analyst/analyses.py` | Core pandas analyses and Plotly chart generation |
+| `analyst/extra.py` | Extended multi-file and operational analyses |
+| `analyst/llm.py` | Optional Gemini and Groq integration |
+| `analyst/intake.py` | Paper-record image intake and editable table conversion |
+| `analyst/report.py` | Structured Markdown report generation |
+| `analyst/pdf.py` | PDF report generation |
+| `analyst/ui.py` | Shared visual styling and interface components |
 
-## How it works
+The architecture separates business-question definitions, data-readiness rules, analytical calculations, optional AI assistance, and presentation. This separation helps keep numerical logic inspectable and makes the catalog and analysis capabilities independently extensible.
 
-```mermaid
-flowchart LR
-  A[Upload CSV/Excel] --> B[Profile and column mapping]
-  B --> C[Readiness check per question]
-  Q[User question] --> R[Router: AI or keywords]
-  R --> D[Catalog entry or decision plan]
-  C --> D
-  D -->|ready| E[pandas analysis + chart]
-  D -->|not ready| F[What to collect / when to return]
-  E --> G[Explanation: AI or built-in text]
-```
+## Demonstration data
 
-* **Decision questions** (e.g. "Help me plan marketing") run several analyses together (channel revenue, margin, seasonality...) and then recommend actions that cite those numbers.
-* **Honest declines:** unmatched questions are never guessed; the app offers the closest catalog questions.
+The repository includes two synthetic e-commerce datasets:
 
-## Run locally
+| Dataset | Records | Purpose |
+|---|---:|---|
+| `data/sample_ecommerce_full.csv` | 15,584 | A richer example with order dates, customers, products, categories, channels, regions, quantity, price, revenue, and cost fields |
+| `data/sample_ecommerce_sparse.csv` | 489 | A deliberately limited example for demonstrating data-readiness and data-quality behaviour |
 
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
-Pick a demo dataset on the start page, or upload your own file. No API key is needed.
+Both datasets are synthetic demonstration data. They do not represent real businesses, customers, transactions, or measured commercial outcomes.
 
-## Deploy free (Streamlit Community Cloud)
+## Quality assurance and testing
 
-1. Push this folder to a **public GitHub repo** (see `data/` and `.streamlit/secrets.toml.example` are included; the real `secrets.toml` is git-ignored).
-2. Go to https://share.streamlit.io → *Create app* → choose the repo, branch `main`, main file `app.py`.
-3. *(Optional)* In **App settings → Secrets**, add `GEMINI_API_KEY = "..."` (free key from https://aistudio.google.com/apikey) or `GROQ_API_KEY`. See `.streamlit/secrets.toml.example`.
-4. Deploy. Share the URL.
+The project includes automated tests covering core analytical behaviour, data mapping, data quality, and release functionality. The current test suite completed with **31 tests passing** in the inspected project environment.
 
-## Project structure
+The project also contains a dedicated QA harness with synthetic business profiles, data mutations, and Streamlit/Plotly test doubles. The original package's recorded QA run reported 8,554 checks with zero reported failures. That run used a strict Plotly stand-in rather than a browser-rendered visual check.
 
-```
-app.py                  Streamlit interface (landing page + 5 tabs)
-analyst/ui.py           Theme: stylesheet (CSS) and small HTML helpers
-analyst/catalog.yaml    The question catalog (scope of the project)
-analyst/analyses.py     One tested pandas function per question
-analyst/readiness.py    Data-readiness rules and collection plan
-analyst/mapping.py      Detects what each column means
-analyst/profiling.py    Data health check
-analyst/router.py       Question -> catalog entry (AI or keywords)
-analyst/llm.py          Optional Gemini / Groq calls
-analyst/report.py       Downloadable Markdown report
-make_sample_data.py     Generates the synthetic demo data
-evaluate.py             Router accuracy evaluation
-tests/test_core.py      Automated tests (pytest)
-```
+These results provide evidence of tested logic and arithmetic; they do not establish that every possible real-world spreadsheet, provider response, or deployment environment will behave identically.
 
-## Interface design
+## Limitations and analytical safeguards
 
-* Landing page explains the product, then lets you pick a demo or upload a file; the sidebar offers **Switch dataset**.
-* Theme lives in `.streamlit/config.toml` (colours, radius) and `analyst/ui.py` (fonts, cards, tabs, status chips). Charts share the same palette (set in `analyst/analyses.py`).
-* Fonts (Newsreader, IBM Plex Sans) load from Google Fonts; if blocked, system fonts are used.
-* Layout works on phone screens: columns stack and tabs scroll sideways.
+- The supported questions are defined by the catalog. The application is not an unrestricted natural-language analytics system and does not generate arbitrary analyses for every question.
+- Column recognition depends on the vocabulary and mapping rules. Unfamiliar field names may require review.
+- The analysis operates on uploaded tabular files; it does not currently provide live database connectivity.
+- Forecasting and scenario outputs use relatively simple assumptions and should not be interpreted as validated predictive models.
+- Profitability calculations depend on the availability and meaning of cost fields. Marketing ROI cannot be established without reliable advertising-spend data.
+- Segment comparisons and observed relationships are descriptive. They do not by themselves establish causality.
+- The unit of analysis and quality of conclusions depend on the structure and completeness of the uploaded data.
+- The AI provider path and image-reading path were not live-validated as part of the inspected test run. Provider availability, model identifiers, quotas, and responses can change.
+- The photo-reading feature sends the selected image to the configured AI provider. Images may contain sensitive business or personal information; the application cannot establish the user's authority to share that information.
+- During AI narration, the implementation sends calculated evidence and may include a small preview of a non-customer result table. It should therefore not be interpreted as a guarantee that no row-level information can ever be transmitted to the provider. Customer-named result tables are excluded from that preview logic.
 
-## Testing and evaluation
+## Technology stack
 
-* `python -m pytest tests` → 10 tests: every question runs on the sample data, numbers match direct pandas calculations, planted patterns (a loss-making product, a bundle pair, a December peak) are found, readiness advice appears on the sparse dataset.
-* `python evaluate.py` → router accuracy. Honest reading of the results:
-  * 47/47 on the set used while tuning keywords (this is **not** a fair estimate).
-  * **33% correct on 12 unseen questions with offline matching, but 0 confidently wrong:** it declines and offers the closest options rather than guessing. Offline matching is a safety net; the **AI router is meant for varied wording**.
+- **Application:** Streamlit
+- **Data processing and analysis:** Python, pandas, NumPy
+- **Visualisation:** Plotly, Matplotlib
+- **AI integration:** Google Gemini API, Groq API
+- **Configuration and analytical catalog:** YAML
+- **Report generation:** ReportLab and Markdown
+- **Testing:** pytest and a custom QA harness
 
-## Known limitations (be upfront about these)
+## Skills demonstrated
 
-* The live AI path (Gemini/Groq) was tested with mocked responses only. After adding a key, ask a few paraphrased questions to confirm it works. Model names change, so `GEMINI_MODEL` / `GROQ_MODEL` can be overridden in secrets. If the call fails, the app falls back to offline mode.
-* Handles one flat table (CSV/Excel). No live database connections yet.
-* Forecast is a simple trend + seasonality baseline, not a full model.
-* Margin = (revenue − cost) / revenue; ad spend is not in the data, so true channel ROI is not computed.
-* Free-tier API limits and Streamlit's free resources can change.
-
-## Ideas for later (your own upgrades)
-
-Add new catalog questions (one YAML entry + one function), join multiple tables, add ad-spend data for true channel ROI, an A/B-test calculator, saved sessions, a stronger forecasting model.
+- Translating business questions into a structured analytical workflow.
+- Designing a catalog-driven analytics application.
+- Data ingestion, profiling, quality assessment, and column mapping.
+- Building reusable pandas-based analytical functions.
+- Implementing readiness checks and transparent handling of insufficient data.
+- Integrating LLMs as an explanatory and routing layer around deterministic analysis.
+- Generating interactive charts and structured PDF/Markdown reports.
+- Designing scenario analysis with explicit assumptions and caveats.
+- Testing analytical logic against synthetic datasets and deliberately corrupted inputs.
+- Applying privacy-aware design considerations to AI-assisted data workflows.

@@ -182,15 +182,16 @@ def load(name, content):
             df = pd.read_csv(buf)
         except UnicodeDecodeError:
             df = pd.read_csv(io.BytesIO(content), encoding="latin-1")
-    df = df.dropna(how="all").dropna(axis=1, how="all")
+    df = df.dropna(how="all")
     df.columns = [str(c).strip() for c in df.columns]
+    junk = [c for c in df.columns if (c == "" or c.lower().startswith("unnamed")) and df[c].isna().all()]
+    df = df.drop(columns=junk)
     if df.empty:
         raise ValueError("the file has no rows")
     return df
 
 
-def _norm(name):
-    return re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+_norm = mapping._norm
 
 
 def guess(ds, df):

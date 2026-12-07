@@ -63,11 +63,12 @@ def kpi_summary(df):
     rev = df["revenue"].sum()
     orders = df["order_id"].nunique() if "order_id" in df else len(df)
     rows = [("Total revenue", f"{rev:,.0f}"), ("Orders", f"{orders:,}"), ("Average order value", f"{rev / orders:,.2f}")]
-    facts = [f"Total revenue is {rev:,.0f} across {orders:,} orders (average order value {rev / orders:,.2f})."]
+    facts = [f"Total revenue is {rev:,.0f} across {orders:,} orders (average order value {rev / max(orders, 1):,.2f})."]
     if "customer" in df:
         c = df["customer"].nunique()
-        rows.append(("Customers", f"{c:,}"))
-        facts.append(f"There are {c:,} distinct customers; revenue per customer is {rev / c:,.2f}.")
+        if c:
+            rows.append(("Customers", f"{c:,}"))
+            facts.append(f"There are {c:,} distinct customers; revenue per customer is {rev / c:,.2f}.")
     if "cost" in df and df["cost"].notna().any():
         profit = rev - df["cost"].sum()
         rows.append(("Gross profit", f"{profit:,.0f}"))
@@ -219,7 +220,7 @@ def repeat_rate(df):
     t = n.clip(upper=8).value_counts().sort_index().rename_axis("Orders (8 = 8 or more)").reset_index(name="Customers")
     fig = px.bar(t, x="Orders (8 = 8 or more)", y="Customers", color_discrete_sequence=[BLUE])
     rev = d.groupby("customer")["revenue"].sum()
-    rep_share = rev[n[n > 1].index].sum() / rev.sum() * 100
+    rep_share = rev[n[n > 1].index].sum() / rev.sum() * 100 if rev.sum() else 0.0
     facts = [f"{rate:.1f}% of customers bought more than once; the average customer placed {n.mean():.2f} orders.",
              f"Repeat customers generate {rep_share:.1f}% of revenue.",
              f"{(n == 1).sum():,} customers bought only once."]
@@ -248,7 +249,7 @@ def _rfm_table(df):
     g = d.groupby("customer").agg(last=("date", "max"), revenue=("revenue", "sum"),
                                   freq=("order_id", "nunique") if "order_id" in d else ("date", "nunique"))
     g["recency"] = (now - g["last"]).dt.days
-    sc = lambda s, asc: pd.qcut(s.rank(method="first", ascending=asc), 5, labels=False) + 1
+    sc = lambda s, asc: pd.qcut(s.rank(method="first", ascending=asc), max(1, min(5, len(s))), labels=False) + 1
     g["R"], g["F"], g["M"] = sc(g["recency"], False), sc(g["freq"], True), sc(g["revenue"], True)
 
     def seg(r):
@@ -325,8 +326,8 @@ def churn_risk(df):
     t = t.drop(columns="lapsed")
     cnt = g["lapsed"].value_counts().rename({True: "Lapsed", False: "Active"})
     fig = px.bar(x=cnt.index, y=cnt.values, labels={"x": "", "y": "Customers"}, color_discrete_sequence=[BLUE])
-    facts = [f"{len(lapsed):,} of {len(g):,} repeat customers ({len(lapsed) / len(g):.0%}) look lapsed: they have been silent for more than twice their usual gap between orders (minimum 30 days).",
-             f"Lapsed customers have spent {lapsed['revenue'].sum():,.0f} in total ({lapsed['revenue'].sum() / g['revenue'].sum():.0%} of repeat-customer revenue): the win-back opportunity.",
+    facts = [f"{len(lapsed):,} of {len(g):,} repeat customers ({len(lapsed) / max(len(g), 1):.0%}) look lapsed: they have been silent for more than twice their usual gap between orders (minimum 30 days).",
+             f"Lapsed customers have spent {lapsed['revenue'].sum():,.0f} in total ({lapsed['revenue'].sum() / (g['revenue'].sum() or 1):.0%} of repeat-customer revenue): the win-back opportunity.",
              "The table lists the highest-value lapsed customers to contact first."]
     return _res("Customers who may have stopped buying", t, fig, facts)
 

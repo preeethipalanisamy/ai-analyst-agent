@@ -82,22 +82,38 @@ def check(q, data):
     return out
 
 
+def _safe(title, fn, *args):
+    """Run one analysis; if the data defeats it, report that in words instead of crashing."""
+    try:
+        return fn(*args), None
+    except Exception as e:                       # noqa: BLE001 - any failure must reach the user as a message
+        return None, f"{title}: could not be calculated with this data ({type(e).__name__}: {str(e)[:80]})"
+
+
 def run(q, data):
-    """Returns (results, missing_notes)."""
+    """Returns (results, missing_notes). A failing analysis is reported in missing_notes, never raised."""
     by_id, _ = _cat()
     stds = {k: v["std"] for k, v in data.items()}
+    results, missing = [], []
     if q["kind"] == "sales":
-        return [analyses.run(q["entry"]["fn"], stds["sales"])], []
-    if q["kind"] == "strategy":
-        results, missing = [], []
+        jobs = [(q["title"], analyses.run, q["entry"]["fn"], stds["sales"])]
+    elif q["kind"] == "strategy":
+        jobs = []
         for u in q["strategy"]["uses"]:
             c = readiness.check(by_id[u], stds["sales"])
             if c["status"] == "ready":
-                results.append(analyses.run(by_id[u]["fn"], stds["sales"]))
+                jobs.append((by_id[u]["title"], analyses.run, by_id[u]["fn"], stds["sales"]))
             else:
                 missing.append(f"{by_id[u]['title']}: {c['message']}")
-        return results, missing
-    return [extra.run(q["fn"], stds)], []
+    else:
+        jobs = [(q["title"], extra.run, q["fn"], stds)]
+    for title, fn, *args in jobs:
+        r, err = _safe(title, fn, *args)
+        if r is not None:
+            results.append(r)
+        else:
+            missing.append(err)
+    return results, missing
 
 
 def confidence(q, data, goal_dataset_ids):
